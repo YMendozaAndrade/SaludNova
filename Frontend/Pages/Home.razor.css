@@ -1,0 +1,180 @@
+/* Fondo degradado azul, morado y negro */
+.sn-page {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0a0a1a 0%, #1a0a3a 30%, #0d1b4a 60%, #0a0a1a 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* Efecto de luz morada arriba izquierda */
+.sn-page::before {
+    content: '';
+    position: absolute;
+    top: -100px;
+    left: -100px;
+    width: 450px;
+    height: 450px;
+    background: radial-gradient(circle, rgba(100, 60, 200, 0.25) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+/* Efecto de luz azul abajo derecha */
+.sn-page::after {
+    content: '';
+    position: absolute;
+    bottom: -80px;
+    right: -80px;
+    width: 400px;
+    height: 400px;
+    background: radial-gradient(circle, rgba(30, 80, 180, 0.2) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+/* Tarjeta central con efecto vidrio */
+.sn-card {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 32px;
+    padding: 56px 48px;
+    max-width: 520px;
+    width: 100%;
+    text-align: center;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    position: relative;
+    z-index: 1;
+}
+
+/* Ícono/logo */
+.sn-logo {
+    width: 72px;
+    height: 72px;
+    background: linear-gradient(135deg, #4f8ef7, #9b59f5);
+    border-radius: 20px;
+    margin: 0 auto 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+}
+
+/* Título */
+.sn-title {
+    font-size: 42px;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0 0 8px;
+    letter-spacing: -1px;
+}
+
+/* Parte coloreada del título */
+.sn-title span {
+    background: linear-gradient(90deg, #6faeff, #b07fff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+/* Subtítulo */
+.sn-subtitle {
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.5);
+    margin: 0 0 40px;
+    line-height: 1.7;
+}
+
+/* Botón base */
+.sn-btn {
+    display: block;
+    width: 100%;
+    padding: 17px;
+    border-radius: 16px;
+    border: none;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease, background 0.2s ease;
+    margin-bottom: 14px;
+    letter-spacing: 0.2px;
+}
+
+/* Botón principal - degradado morado/azul */
+.sn-btn-primary {
+    background: linear-gradient(135deg, #4f8ef7 0%, #9b59f5 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 24px rgba(100, 100, 255, 0.3);
+}
+
+.sn-btn-primary:hover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 16px 36px rgba(100, 100, 255, 0.5);
+    filter: brightness(1.12);
+}
+
+.sn-btn-primary:active {
+    transform: translateY(0) scale(0.98);
+    filter: brightness(0.95);
+}
+
+/* Botón secundario - vidrio */
+.sn-btn-secondary {
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.sn-btn-secondary:hover {
+    transform: translateY(-4px) scale(1.02);
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+}
+
+.sn-btn-secondary:active {
+    transform: translateY(0) scale(0.98);
+}
+
+/* Divisor */
+.sn-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 14px;
+}
+
+.sn-divider hr {
+    flex: 1;
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    margin: 0;
+}
+
+.sn-divider span {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.3);
+}
+
+/* Pie de página */
+.sn-footer {
+    margin-top: 32px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.25);
+}
+
+/* Responsive móvil */
+@media (max-width: 600px) {
+    .sn-card {
+        padding: 36px 24px;
+        border-radius: 24px;
+    }
+
+    .sn-title {
+        font-size: 32px;
+    }
+}

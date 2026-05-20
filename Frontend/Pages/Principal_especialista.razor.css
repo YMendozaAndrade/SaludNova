@@ -1,0 +1,407 @@
+.pp {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0a0a1a 0%, #1a0a3a 30%, #0d1b4a 60%, #0a0a1a 100%);
+    display: flex;
+    flex-direction: column;
+}
+
+/* NAVBAR */
+.navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.navbar-brand {
+    font-size: 22px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.navbar-brand span {
+    background: linear-gradient(90deg, #6faeff, #b07fff);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.navbar-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #4f8ef7, #9b59f5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: white;
+}
+
+.user-info { text-align: right; }
+.user-name { font-size: 14px; font-weight: 600; color: #fff; }
+.user-role { font-size: 11px; color: rgba(255,255,255,0.4); }
+
+.btn-logout {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.6);
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.btn-logout:hover {
+    background: rgba(255,80,80,0.15);
+    color: #ff6b8a;
+}
+
+/* MAIN */
+.main { padding: 32px; flex: 1; }
+
+.welcome h2 {
+    font-size: 26px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.welcome p {
+    font-size: 14px;
+    color: rgba(255,255,255,0.4);
+}
+
+/* STATS */
+.cards-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin: 24px 0;
+}
+
+.stat-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 20px;
+}
+
+.stat-card.clickable {
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.stat-card.clickable:hover {
+    border-color: rgba(111,174,255,0.5);
+    background: rgba(79,142,247,0.1);
+    transform: translateY(-2px);
+}
+
+.stat-card:hover {
+    border-color: rgba(111,174,255,0.3);
+}
+
+.stat-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.35);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 8px;
+}
+
+
+.stat-value {
+    font-size: 28px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.stat-value.blue {
+    background: linear-gradient(90deg, #6faeff, #b07fff);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.stat-value.green {
+    color: #6faeff; /* mismo estilo, no verde real */
+}
+
+/* LISTA */
+.section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.btn-refresh {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.5);
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+}
+
+.btn-refresh:hover {
+    background: rgba(111,174,255,0.15);
+    border-color: rgba(111,174,255,0.3);
+    color: #6faeff;
+    transform: rotate(45deg);
+}
+
+.citas-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cita-item {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.cita-item:hover {
+    border-color: rgba(111,174,255,0.3);
+}
+
+/* INFO */
+.cita-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.cita-paciente {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.cita-fecha {
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
+}
+
+/* BADGES */
+.badge {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.badge-agendada {
+    background: rgba(79,142,247,0.15);
+    color: #6faeff;
+}
+
+.badge-finalizada {
+    background: rgba(155,89,245,0.15);
+    color: #b07fff;
+}
+
+.badge-cancelada {
+    background: rgba(255,107,138,0.15);
+    color: #ff6b8a;
+}
+
+/* BOTONES */
+.btn-sm {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    border: none;
+    cursor: pointer;
+}
+
+.btn-rep {
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.7);
+    margin-left: 4px;
+    margin-right: 5px;
+}
+
+.btn-rep:hover {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+}
+
+.btn-can {
+    background: rgba(255,107,138,0.1);
+    color: #ff6b8a;
+}
+
+.btn-can:hover {
+    background: rgba(255,107,138,0.2);
+}
+
+/* Filtros por día */
+.filtros-dias { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+
+.filtro-btn {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.45);
+    padding: 8px 18px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.filtro-btn:hover {
+    background: rgba(79,142,247,0.1);
+    border-color: rgba(79,142,247,0.25);
+    color: #6faeff;
+}
+
+.filtro-btn.active {
+    background: linear-gradient(135deg, rgba(79,142,247,0.2), rgba(155,89,245,0.2));
+    border-color: rgba(111,174,255,0.4);
+    color: #fff;
+}
+
+/* Grupos por día */
+.dia-grupo { margin-bottom: 20px; }
+
+.dia-header {
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.6);
+    text-transform: capitalize;
+    margin-bottom: 10px;
+    border-left: 3px solid rgba(111,174,255,0.4);
+    padding-left: 12px;
+}
+
+/* EMPTY */
+.empty {
+    text-align: center;
+    padding: 40px;
+    color: rgba(255,255,255,0.25);
+}
+
+/* NOTIFICACIONES */
+.notificaciones-banner {
+    background: rgba(255, 165, 0, 0.08);
+    border: 1px solid rgba(255, 165, 0, 0.25);
+    border-radius: 16px;
+    padding: 16px 20px;
+    margin: 20px 0;
+    animation: pulse-border 2s infinite;
+}
+
+@keyframes pulse-border {
+    0%, 100% { border-color: rgba(255, 165, 0, 0.25); }
+    50% { border-color: rgba(255, 165, 0, 0.5); }
+}
+
+.notif-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.notif-titulo {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffa500;
+}
+
+.btn-notif-leer {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.5);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.btn-notif-leer:hover {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+}
+
+.notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.notif-item:last-child {
+    border-bottom: none;
+}
+
+.notif-item:hover {
+    background: rgba(255,255,255,0.03);
+    border-radius: 8px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.notif-punto {
+    width: 8px;
+    height: 8px;
+    min-width: 8px;
+    border-radius: 50%;
+    background: #ffa500;
+    margin-top: 6px;
+    box-shadow: 0 0 8px rgba(255, 165, 0, 0.4);
+}
+
+.notif-contenido {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.notif-mensaje {
+    font-size: 13px;
+    color: rgba(255,255,255,0.8);
+    line-height: 1.4;
+}
+
+.notif-fecha {
+    font-size: 10px;
+    color: rgba(255,255,255,0.3);
+}
+
+.notif-cerrar {
+    font-size: 14px;
+    color: rgba(255,255,255,0.2);
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.notif-cerrar:hover {
+    color: #ff6b8a;
+    background: rgba(255,107,138,0.1);
+}

@@ -1,0 +1,30 @@
+﻿@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+
+<div class="sn-page">
+    <div class="sn-card">
+
+        <div class="sn-logo">⚕</div>
+
+        <h1 class="sn-title">Salud<span>Nova</span></h1>
+        <p class="sn-subtitle">
+            Tu plataforma de salud digital.<br />
+            Gestiona tus citas, historial y mucho más.
+        </p>
+
+        <button class="sn-btn sn-btn-primary" @onclick='() => Navigation.NavigateTo("/Login")'>
+            Iniciar Sesión
+        </button>
+
+        <div class="sn-divider">
+            <hr /><span>o</span><hr />
+        </div>
+
+        <button class="sn-btn sn-btn-secondary" @onclick='() => Navigation.NavigateTo("/Register")'>
+            Crear una cuenta
+        </button>
+
+        <p class="sn-footer">© 2026 SaludNova · Todos los derechos reservados</p>
+    </div>
+</div>

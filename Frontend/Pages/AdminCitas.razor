@@ -1,0 +1,243 @@
+@page "/AdminCitas"
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<div class="citas-container">
+    <h3 class="section-title">Reporte de Citas Mensual</h3>
+    
+    <div class="filters-row">
+        <div class="field-group">
+            <label>Mes</label>
+            <select @bind="mesSeleccionado" @bind:after="CargarCitas">
+                @for (int i = 1; i <= 12; i++)
+                {
+                    <option value="@i">@MesNombre(i)</option>
+                }
+            </select>
+        </div>
+        <div class="field-group">
+            <label>Año</label>
+            <select @bind="anioSeleccionado" @bind:after="CargarCitas">
+                @foreach (var a in aniosDisponibles)
+                {
+                    <option value="@a">@a</option>
+                }
+            </select>
+        </div>
+        <button class="btn-secondary" @onclick="CargarCitas" style="margin-left:auto;">Consultar</button>
+        </div>
+
+        @if (cargando)
+        {
+            <p class="empty-state">Cargando citas...</p>
+        }
+        else if (citas.Any())
+        {
+            <div class="citas-summary">
+                <span class="summary-item">Total: <strong>@citas.Count</strong></span>
+                <span class="summary-item agendadas">Agendadas: <strong>@citas.Count(c => c.estado ==
+                                                  "agendada")</strong></span>
+                    <span class="summary-item canceladas">Canceladas: <strong>@citas.Count(c => c.estado ==
+                                                           "cancelada")</strong></span>
+                        <span class="summary-item reprogramadas">Reprogramadas: <strong>@citas.Count(c => c.estado ==
+                                                                    "reprogramada")</strong></span>
+                            <span class="summary-item completadas">Completadas: <strong>@citas.Count(c => c.estado ==
+                                                                             "completada")</strong></span>
+                            </div>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Paciente</th>
+                                        <th>Documento</th>
+                                        <th>Especialista</th>
+                                        <th>Especialidad</th>
+                                        <th>Estado</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in citas)
+                                    {
+                                        <tr>
+                                            <td>@(string.IsNullOrEmpty(c.fecha) ? "" : DateTime.Parse(c.fecha).ToString("dd/MM/yyyy hh:mm tt"))</td>
+                                            <td>@c.paciente_nombre @c.paciente_apellido</td>
+                                            <td>@c.paciente_doc</td>
+                                            <td>@c.esp_nombre @c.esp_apellido</td>
+                                            <td>@c.especialidad</td>
+                                            <td>
+                                                <span class="badge @(EstadoBadge(c.estado))">
+                                                    @c.estado.ToUpper()
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+
+                            <div class="report-actions">
+                                <button class="btn-primary" @onclick="DescargarPDF">Descargar PDF</button>
+                                <button class="btn-secondary" @onclick="AlternarFormCorreo">Enviar por Correo</button>
+                            </div>
+
+                            @if (mostrarFormCorreo)
+                            {
+                                <div class="modal-overlay" @onclick="() => mostrarFormCorreo = false">
+                                    <div class="modal-card" @onclick:stopPropagation>
+                                        <div class="modal-title">Enviar reporte por correo</div>
+                                        <div class="field-group">
+                                            <label>Correo del destinatario</label>
+                                            <input type="email" placeholder="admin@ejemplo.com" @bind="correoDestinatario" />
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(mensajeCorreo))
+                                        {
+                                            <div class="mensaje @(esExito ? "exito" : "error")">@mensajeCorreo</div>
+                                        }
+                                        <div class="modal-actions">
+                                            <button class="btn-secondary" @onclick="CancelarCorreo">Cancelar</button>
+                                            <button class="btn-primary" @onclick="EnviarCorreo" disabled="@enviandoCorreo">
+                                                @(enviandoCorreo ? "Enviando..." : "Enviar")
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+    else
+                        {
+                            <p class="empty-state">No hay citas registradas para el periodo seleccionado.</p>
+                        }
+                    </div>
+
+@code {
+    private int mesSeleccionado = DateTime.Now.Month;
+    private int anioSeleccionado = DateTime.Now.Year;
+    private List<int> aniosDisponibles = new();
+    private bool cargando = false;
+    private List<CitaVM> citas = new();
+    private bool mostrarFormCorreo;
+    private bool enviandoCorreo;
+    private string correoDestinatario = "";
+    private string mensajeCorreo = "";
+    private bool esExito;
+
+    private string MesNombre(int mes) => new DateTime(2000, mes, 1).ToString("MMMM", new
+System.Globalization.CultureInfo("es-ES"));
+
+    private string EstadoBadge(string estado) => estado switch
+    {
+        "agendada" => "badge-agendada",
+        "cancelada" => "badge-cancelada",
+        "reprogramada" => "badge-reprogramada",
+        "completada" => "badge-completada",
+        _ => "badge-agendada"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var anioActual = DateTime.Now.Year;
+        aniosDisponibles = Enumerable.Range(2022, anioActual - 2022 + 2).Reverse().ToList();
+        await CargarCitas();
+    }
+
+    private async Task CargarCitas()
+    {
+        cargando = true;
+        try
+        {
+            var http = Http;
+            var response = await
+http.GetFromJsonAsync<CitasResponse>($"api/admin/reporte/citas?mes={mesSeleccionado}&anio={anioSeleccionado}");
+            if (response != null && response.ok)
+            {
+                citas = response.data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error cargando citas: " + ex.Message);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task DescargarPDF()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetAsync($"api/admin/reporte/citas/pdf?mes={mesSeleccionado}&anio={anioSeleccionado}");
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var base64 = Convert.ToBase64String(bytes);
+            await JS.InvokeVoidAsync("downloadPdf", $"reporte_citas_{mesSeleccionado}_{anioSeleccionado}.pdf", base64);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error descargando PDF: " + ex.Message);
+        }
+    }
+
+    private void AlternarFormCorreo()
+    {
+        mostrarFormCorreo = !mostrarFormCorreo;
+        mensajeCorreo = "";
+        esExito = false;
+        enviandoCorreo = false;
+        if (!mostrarFormCorreo) { correoDestinatario = ""; }
+    }
+
+    private void CancelarCorreo()
+    {
+        mostrarFormCorreo = false;
+        correoDestinatario = "";
+        mensajeCorreo = "";
+    }
+
+    private async Task EnviarCorreo()
+    {
+        if (string.IsNullOrEmpty(correoDestinatario)) return;
+
+        enviandoCorreo = true;
+        mensajeCorreo = "";
+        try
+        {
+            var http = Http;
+            var payload = new { correo = correoDestinatario, mes = mesSeleccionado, anio = anioSeleccionado };
+            var response = await http.PostAsJsonAsync("api/admin/reporte/citas/enviar", payload);
+            var result = await response.Content.ReadFromJsonAsync<CorreoResponse>();
+            if (result != null && result.ok)
+            {
+                mensajeCorreo = result.mensaje;
+                esExito = true;
+            }
+            else
+            {
+                mensajeCorreo = result?.mensaje ?? "Error al enviar";
+                esExito = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeCorreo = "Error: " + ex.Message;
+            esExito = false;
+        }
+        finally { enviandoCorreo = false; }
+    }
+
+    private class CitaVM
+    {
+        public int id_cita { get; set; }
+        public string fecha { get; set; } = "";
+        public string estado { get; set; } = "";
+        public string paciente_nombre { get; set; } = "";
+        public string paciente_apellido { get; set; } = "";
+        public string paciente_doc { get; set; } = "";
+        public string esp_nombre { get; set; } = "";
+        public string esp_apellido { get; set; } = "";
+        public string registro_medico { get; set; } = "";
+        public string especialidad { get; set; } = "";
+    }
+    private class CitasResponse { public bool ok { get; set; } public List<CitaVM> data { get; set; } = new(); }
+    private class CorreoResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; }
+}

@@ -1,0 +1,39 @@
+@page "/pago-simulado/{id_pago:int}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+
+<PageTitle>Procesando Pago - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="main">
+        <div class="simulacion-container">
+            <div class="wompi-mock-card">
+                <div class="wompi-logo">Wompi</div>
+                <h3>Procesando pago seguro...</h3>
+                <div class="spinner"></div>
+                <p class="sim-text">Conectando con el banco...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int id_pago { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Delay(2000);
+        var http = Http;
+        try
+        {
+            await http.PostAsync($"api/pagos/simular-aprobacion/{id_pago}", null);
+            Navigation.NavigateTo($"/pagos/estado/{id_pago}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error simulando: {ex.Message}");
+        }
+        Navigation.NavigateTo($"/pagos/estado/{id_pago}");
+    }
+}

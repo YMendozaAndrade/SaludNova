@@ -1,0 +1,194 @@
+@page "/Pagos"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+
+<PageTitle>Pagos - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Paciente</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-logout" @onclick="CerrarSesion">Cerrar sesión</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="welcome">
+            <h2>Pagos y servicios particulares 👋</h2>
+            <p>Gestiona tus pagos de servicios médicos particulares o sin EPS</p>
+        </div>
+
+        @if (cargando)
+        {
+            <p class="empty">Cargando pagos...</p>
+        }
+        else
+        {
+            <div class="pago-options">
+                <div class="option-card" @onclick="IrACitaParticular">
+                    <div class="option-icon">🩺</div>
+                    <div class="option-title">Cita particular</div>
+                    <div class="option-desc">Paga tu cita particular y agenda con el especialista que prefieras</div>
+                    <div class="option-price">Precio según especialidad</div>
+                </div>
+            </div>
+
+            <div class="section-title">Historial de pagos</div>
+
+            @if (!pagos.Any())
+            {
+                <p class="empty">No tienes pagos registrados aún.</p>
+            }
+            else
+            {
+                <div class="pago-list">
+                    @foreach (var pago in pagos)
+                    {
+                        <div class="pago-item">
+                            <div class="pago-info">
+                                <span class="pago-concepto">@pago.ConceptoTexto</span>
+                                <span class="pago-fecha">@(string.IsNullOrEmpty(pago.fecha_creacion) ? "" : DateTime.Parse(pago.fecha_creacion).ToString("dd/MM/yyyy hh:mm tt"))</span>
+                                <span class="pago-ref">Ref: @pago.wompi_reference</span>
+                            </div>
+                            <div class="pago-actions">
+                                <span class="pago-monto">@pago.MontoPesos.ToString("C0", new System.Globalization.CultureInfo("es-CO"))</span>
+                                <span class="badge @(EstadoBadge(pago.estado))">@pago.EstadoTexto</span>
+                                @if (pago.estado == "pendiente" && !string.IsNullOrEmpty(pago.wompi_url))
+                                {
+                                    <button class="btn-sm btn-pagar" @onclick="() => IrAPagarUrl(pago.wompi_url)">Pagar</button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+
+        <div class="actions-footer">
+            <button class="btn-secondary" @onclick="Volver">Volver al inicio</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<PagoVM> pagos = new();
+    private bool cargando = true;
+    private char LetraAvatar => Session.Nombre.Length > 0 ? Session.Nombre[0] : '?';
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado)
+        {
+            Navigation.NavigateTo("/Login");
+            return;
+        }
+        await ObtenerIdPaciente();
+        await CargarPagos();
+    }
+
+    private async Task ObtenerIdPaciente()
+    {
+        try
+        {
+            if (Session.IdPaciente <= 0)
+            {
+                var http = Http;
+                var response = await http.GetFromJsonAsync<PacienteResponse>($"api/citas/paciente/usuario/{Session.IdUsuario}");
+                if (response != null && response.ok)
+                    Session.IdPaciente = response.id_paciente;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error obteniendo paciente: {ex.Message}");
+        }
+    }
+
+    private async Task CargarPagos()
+    {
+        cargando = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<PagosResponse>($"api/pagos/paciente/{Session.IdPaciente}");
+            if (response != null && response.ok)
+                pagos = response.data;
+        }
+        catch { }
+        finally { cargando = false; }
+    }
+
+    private void IrACitaParticular()
+    {
+        Navigation.NavigateTo("/PasarelaPago?concepto=cita_particular");
+    }
+
+    private void IrAPagarUrl(string url)
+    {
+        Navigation.NavigateTo(url, forceLoad: true);
+    }
+
+    private string EstadoBadge(string estado)
+    {
+        return estado switch
+        {
+            "aprobada" => "badge-aprobada",
+            "rechazada" => "badge-rechazada",
+            "pendiente" => "badge-pendiente",
+            "anulada" => "badge-anulada",
+            _ => ""
+        };
+    }
+
+    private void Volver()
+    {
+        Navigation.NavigateTo("/Principal_paciente");
+    }
+
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+        Navigation.NavigateTo("/Login");
+    }
+
+    private class PagoVM
+    {
+        public int id_pago { get; set; }
+        public int id_paciente { get; set; }
+        public int monto_cents { get; set; }
+        public string moneda { get; set; } = "COP";
+        public string concepto { get; set; } = "";
+        public string estado { get; set; } = "pendiente";
+        public string wompi_reference { get; set; } = "";
+        public string wompi_transaction_id { get; set; } = "";
+        public string wompi_url { get; set; } = "";
+        public string fecha_creacion { get; set; } = "";
+
+        public string ConceptoTexto => concepto switch
+        {
+            "cita_particular" => "Cita particular",
+            _ => concepto
+        };
+
+        public string EstadoTexto => estado switch
+        {
+            "pendiente" => "Pendiente",
+            "aprobada" => "Aprobada",
+            "rechazada" => "Rechazada",
+            "anulada" => "Anulada",
+            _ => estado
+        };
+
+        public decimal MontoPesos => monto_cents / 100m;
+    }
+
+    private class PacienteResponse { public bool ok { get; set; } public int id_paciente { get; set; } }
+    private class PagosResponse { public bool ok { get; set; } public List<PagoVM> data { get; set; } = new(); }
+}

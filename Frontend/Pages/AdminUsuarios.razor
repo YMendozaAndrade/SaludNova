@@ -1,0 +1,588 @@
+@page "/AdminUsuarios"
+@inject HttpClient Http
+
+<div class="usuarios-container">
+    <h3 class="section-title">Gestion de Usuarios</h3>
+    
+    <div class="tabs-header">
+        <button class="tab-btn @(tabActual == "crear" ? "active" : "")" @onclick="SetCrear">Crear Usuario</button>
+        <button class="tab-btn @(tabActual == "actualizar" ? "active" : "")" @onclick="SetActualizar">Actualizar Paciente</button>
+        <button class="tab-btn @(tabActual == "lista" ? "active" : "")" @onclick="SetLista">Lista de Usuarios</button>
+    </div>
+
+    @if (tabActual == "crear")
+    {
+        <div class="form-card">
+            <div class="form-grid">
+                <div class="field-group">
+                    <label>Tipo de Usuario</label>
+                    <select @bind="nuevoUsuario.Tipo" @bind:after="LimpiarFormulario">
+                        <option value="especialista">Especialista</option>
+                        <option value="administrativo">Administrativo</option>
+                        <option value="secretaria">Secretaria</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label>Nombre</label>
+                    <input @bind="nuevoUsuario.Nombre" placeholder="Nombre" />
+                </div>
+                <div class="field-group">
+                    <label>Apellido</label>
+                    <input @bind="nuevoUsuario.Apellido" placeholder="Apellido" />
+                </div>
+                <div class="field-group">
+                    <label>Correo</label>
+                    <input type="email" @bind="nuevoUsuario.Email" placeholder="correo@saludnova.com" />
+                </div>
+                <div class="field-group">
+                    <label>Contraseña</label>
+                    <input type="password" @bind="nuevoUsuario.Password" placeholder="••••••" />
+                </div>
+                <div class="field-group">
+                    <label>Tipo Documento</label>
+                    <select @bind="nuevoUsuario.TipoDocumento">
+                        <option value="CC">CC</option>
+                        <option value="TI">TI</option>
+                        <option value="CE">CE</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label>Numero Documento</label>
+                    <input @bind="nuevoUsuario.NumeroDocumento" placeholder="12345678" />
+                </div>
+                <div class="field-group">
+                    <label>Telefono</label>
+                    <input @bind="nuevoUsuario.Telefono" placeholder="3001234567" />
+                </div>
+                <div class="field-group">
+                    <label>Genero</label>
+                    <select @bind="nuevoUsuario.Genero">
+                        <option value="Masculino">Masculino</option>
+                        <option value="Femenino">Femenino</option>
+                        <option value="Otro">Otro</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label>Ciudad</label>
+                    <input @bind="nuevoUsuario.Ciudad" placeholder="Bogota" />
+                </div>
+                @if (nuevoUsuario.Tipo == "especialista")
+                {
+                    <div class="field-group">
+                        <label>Especialidad</label>
+                        <select @bind="nuevoUsuario.Especialidad">
+                            @foreach (var esp in especialidades)
+                            {
+                                <option value="@esp.id">@esp.nombre</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>Registro Medico</label>
+                        <input @bind="nuevoUsuario.RegistroMedico" placeholder="RM-12345" />
+                    </div>
+                }
+                <div class="field-group">
+                    <label>Departamento</label>
+                    <select @bind="nuevoUsuario.Departamento">
+                        @foreach (var d in departamentos)
+                        {
+                            <option value="@d.id">@d.nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <button class="btn-primary" @onclick="CrearUsuario" disabled="@cargando">
+                @(cargando ? "Guardando..." : "Crear Usuario")
+            </button>
+            @if (!string.IsNullOrEmpty(mensaje)) { <p class="mensaje @(exito ? "exito" : "error")">@mensaje</p> }
+        </div>
+    }
+    else if (tabActual == "actualizar")
+    {
+        <div class="form-card">
+            <div class="search-bar">
+                <input @bind="terminoBusqueda" placeholder="Buscar por email o n° de documento..." />
+                <button class="btn-primary" @onclick="BuscarPaciente" disabled="@cargandoBusqueda">@(cargandoBusqueda ? "Buscando..." : "Buscar")</button>
+            </div>
+
+            @if (pacientesEncontrados.Count > 0)
+            {
+                <table class="data-table" style="margin-top:16px;">
+                    <thead>
+                        <tr><th>Documento</th><th>Nombre</th><th>Email</th><th>Acción</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in pacientesEncontrados)
+                        {
+                            <tr>
+                                <td>@p.numero_documento</td>
+                                <td>@p.nombre @p.apellido</td>
+                                <td>@p.email</td>
+                                <td><button class="btn-sm" style="background:rgba(111,174,255,0.15);color:#6faeff;border:1px solid rgba(111,174,255,0.3);" @onclick="() => SeleccionarPaciente(p)">Editar</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (pacienteEdit != null)
+            {
+                <div class="edit-header">
+                    <h4 style="color:#fff;margin:16px 0 8px;">Editando: @pacienteEdit.nombre @pacienteEdit.apellido</h4>
+                </div>
+                <div class="form-grid">
+                    <div class="field-group">
+                        <label>Tipo Documento</label>
+                        <select @bind="pacienteEdit.tipo_documento">
+                            <option value="CC">CC</option>
+                            <option value="TI">TI</option>
+                            <option value="CE">CE</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>Numero Documento</label>
+                        <input @bind="pacienteEdit.numero_documento" />
+                    </div>
+                    <div class="field-group">
+                        <label>Nombre</label>
+                        <input @bind="pacienteEdit.nombre" />
+                    </div>
+                    <div class="field-group">
+                        <label>Apellido</label>
+                        <input @bind="pacienteEdit.apellido" />
+                    </div>
+                    <div class="field-group">
+                        <label>Email</label>
+                        <input type="email" @bind="pacienteEdit.email" />
+                    </div>
+                    <div class="field-group">
+                        <label>Telefono</label>
+                        <input @bind="pacienteEdit.telefono" />
+                    </div>
+                    <div class="field-group">
+                        <label>Genero</label>
+                        <select @bind="pacienteEdit.genero">
+                            <option value="Masculino">Masculino</option>
+                            <option value="Femenino">Femenino</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>Ciudad</label>
+                        <input @bind="pacienteEdit.ciudad" />
+                    </div>
+                    <div class="field-group">
+                        <label>Tipo Sangre</label>
+                        <input @bind="pacienteEdit.tipo_sangre" placeholder="O+" />
+                    </div>
+                    <div class="field-group">
+                        <label>EPS</label>
+                        <input @bind="pacienteEdit.eps" placeholder="Sin EPS" />
+                    </div>
+                </div>
+                <button class="btn-primary" @onclick="GuardarPaciente" disabled="@cargandoGuardar">
+                    @(cargandoGuardar ? "Guardando..." : "Guardar Cambios")
+                </button>
+            }
+
+            @if (!string.IsNullOrEmpty(mensajePaciente)) { <p class="mensaje @(exitoPaciente ? "exito" : "error")">@mensajePaciente</p> }
+        </div>
+    }
+    else if (tabActual == "lista")
+    {
+        <div class="list-container">
+            @if (cargandoLista)
+            {
+                <p class="empty-state">Cargando usuarios...</p>
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Email</th>
+                            <th>Rol</th>
+                            <th>Documento</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in usuarios)
+                        {
+                            <tr>
+                                <td>@u.nombre @u.apellido</td>
+                                <td>@u.email</td>
+                                <td>@u.rol</td>
+                                <td>@u.numero_documento</td>
+                                <td>
+                                    <span class="badge @(u.estado == 1 ? "badge-agendada" : "badge-cancelada")">
+                                        @(u.estado == 1 ? "Activo" : "Inactivo")
+                                    </span>
+                                </td>
+                                <td>
+                                    <button class="btn-sm btn-toggle" @onclick="() => ToggleEstado(u.id_usuario, u.estado)">
+                                        @(u.estado == 1 ? "Desactivar" : "Activar")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+</div>
+
+@if (mostrarCredenciales)
+{
+    <div class="modal-overlay" @onclick="CerrarCredenciales">
+        <div class="modal-content" @onclick:stopPropagation>
+            <h4>Usuario creado exitosamente</h4>
+            <p style="color:rgba(255,255,255,0.6);margin-bottom:16px;">Comparte estas credenciales con el usuario:</p>
+            <div class="credenciales-box">
+                <div class="cred-field">
+                    <span class="cred-label">Email</span>
+                    <span class="cred-value">@credencialesEmail</span>
+                </div>
+                <div class="cred-field">
+                    <span class="cred-label">Contraseña</span>
+                    <span class="cred-value">@credencialesPassword</span>
+                </div>
+            </div>
+            <button class="btn-primary" @onclick="CerrarCredenciales">Cerrar</button>
+        </div>
+    </div>
+}
+
+@code {
+    private string tabActual = "lista";
+    private bool cargando = false;
+    private bool cargandoLista = false;
+    private string mensaje = "";
+    private bool exito = false;
+
+    private List<UsuarioVM> usuarios = new();
+    private List<DeptItem> departamentos = new();
+    private List<EspItem> especialidades = new();
+
+    private bool mostrarCredenciales = false;
+    private string credencialesEmail = "";
+    private string credencialesPassword = "";
+
+    private string terminoBusqueda = "";
+    private bool cargandoBusqueda = false;
+    private bool cargandoGuardar = false;
+    private string mensajePaciente = "";
+    private bool exitoPaciente = false;
+    private List<PacienteVM> pacientesEncontrados = new();
+    private PacienteVM? pacienteEdit = null;
+
+    private class UsuarioForm
+    {
+        public string Tipo { get; set; } = "especialista";
+        public string Nombre { get; set; } = "";
+        public string Apellido { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string TipoDocumento { get; set; } = "CC";
+        public string NumeroDocumento { get; set; } = "";
+        public string Telefono { get; set; } = "";
+        public string Genero { get; set; } = "Masculino";
+        public string Ciudad { get; set; } = "Bogota";
+        public string Especialidad { get; set; } = "1";
+        public string RegistroMedico { get; set; } = "";
+        public string Departamento { get; set; } = "1";
+    }
+    private UsuarioForm nuevoUsuario = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarListas();
+    }
+
+    private async Task CargarListas()
+    {
+        await Task.WhenAll(CargarUsuarios(), CargarDepartamentos(), CargarEspecialidades());
+    }
+
+    private async Task CargarUsuarios()
+    {
+        cargandoLista = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<UsuariosResponse>("api/admin/usuarios");
+            if (response != null && response.ok)
+            {
+                usuarios = response.data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error cargando usuarios: " + ex.Message);
+        }
+        finally
+        {
+            cargandoLista = false;
+        }
+    }
+
+    private async Task CargarDepartamentos()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<ListResponse<DeptItem>>("api/admin/departamentos");
+            if (response != null && response.ok)
+            {
+                departamentos = response.data;
+            }
+            else
+            {
+                departamentos = new List<DeptItem> { new() { id = 1, nombre = "Administracion General" } };
+            }
+        }
+        catch
+        {
+            departamentos = new List<DeptItem> { new() { id = 1, nombre = "Administracion General" } };
+        }
+    }
+
+    private async Task CargarEspecialidades()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<ListResponse<EspItem>>("api/admin/especialidades");
+            if (response != null && response.ok)
+            {
+                especialidades = response.data;
+            }
+            else
+            {
+                especialidades = new List<EspItem> { new() { id = 1, nombre = "Medicina General" }, new() { id = 2, nombre = "Cardiologia" }, new() { id = 3, nombre = "Pediatria" }, new() { id = 4, nombre = "Dermatologia" } };
+            }
+        }
+        catch
+        {
+            especialidades = new List<EspItem> { new() { id = 1, nombre = "Medicina General" }, new() { id = 2, nombre = "Cardiologia" }, new() { id = 3, nombre = "Pediatria" }, new() { id = 4, nombre = "Dermatologia" } };
+        }
+    }
+
+    private async Task CrearUsuario()
+    {
+        cargando = true;
+        mensaje = "";
+        exito = false;
+        try
+        {
+            var http = Http;
+            int rol = nuevoUsuario.Tipo switch
+            {
+                "administrativo" => 2,
+                "especialista" => 3,
+                "secretaria" => 4,
+                _ => 3
+            };
+
+            var payload = new
+            {
+                tipo = nuevoUsuario.Tipo,
+                nombre = nuevoUsuario.Nombre,
+                apellido = nuevoUsuario.Apellido,
+                email = nuevoUsuario.Email,
+                password = nuevoUsuario.Password,
+                id_rol = rol,
+                tipo_documento = nuevoUsuario.TipoDocumento,
+                numero_documento = nuevoUsuario.NumeroDocumento,
+                telefono = nuevoUsuario.Telefono,
+                genero = nuevoUsuario.Genero,
+                ciudad = nuevoUsuario.Ciudad,
+                especialidad = nuevoUsuario.Tipo == "especialista" ? int.Parse(nuevoUsuario.Especialidad) : (int?)null,
+                registro_medico = nuevoUsuario.Tipo == "especialista" ? nuevoUsuario.RegistroMedico : null,
+                departamento = int.Parse(nuevoUsuario.Departamento)
+            };
+
+            var response = await http.PostAsJsonAsync("api/admin/usuario", payload);
+            var result = await response.Content.ReadFromJsonAsync<CrearResponse>();
+
+            if (result != null && result.ok)
+            {
+                mensaje = "Usuario creado correctamente";
+                exito = true;
+                credencialesEmail = result.email ?? nuevoUsuario.Email;
+                credencialesPassword = result.password ?? nuevoUsuario.Password;
+                mostrarCredenciales = true;
+                nuevoUsuario = new UsuarioForm();
+                await CargarUsuarios();
+            }
+            else
+            {
+                mensaje = result?.mensaje ?? "Error creando usuario";
+                exito = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensaje = "Error: " + ex.Message;
+            exito = false;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task BuscarPaciente()
+    {
+        if (string.IsNullOrWhiteSpace(terminoBusqueda)) return;
+        cargandoBusqueda = true;
+        mensajePaciente = "";
+        exitoPaciente = false;
+        pacienteEdit = null;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<BuscarResponse>($"api/admin/usuario/buscar?q={Uri.EscapeDataString(terminoBusqueda)}");
+            if (response != null && response.ok)
+            {
+                pacientesEncontrados = response.data;
+                if (pacientesEncontrados.Count == 0)
+                {
+                    mensajePaciente = "No se encontraron pacientes";
+                    exitoPaciente = false;
+                }
+            }
+            else
+            {
+                mensajePaciente = response?.mensaje ?? "Error en la busqueda";
+                exitoPaciente = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajePaciente = "Error: " + ex.Message;
+            exitoPaciente = false;
+        }
+        finally
+        {
+            cargandoBusqueda = false;
+        }
+    }
+
+    private void SeleccionarPaciente(PacienteVM p)
+    {
+        pacienteEdit = new PacienteVM
+        {
+            id_usuario = p.id_usuario,
+            nombre = p.nombre,
+            apellido = p.apellido,
+            email = p.email,
+            telefono = p.telefono,
+            tipo_documento = p.tipo_documento,
+            numero_documento = p.numero_documento,
+            genero = p.genero,
+            ciudad = p.ciudad,
+            tipo_sangre = p.tipo_sangre ?? "O+",
+            eps = p.eps ?? "Sin EPS"
+        };
+        pacientesEncontrados.Clear();
+        terminoBusqueda = "";
+        mensajePaciente = "";
+    }
+
+    private async Task GuardarPaciente()
+    {
+        if (pacienteEdit == null) return;
+        cargandoGuardar = true;
+        mensajePaciente = "";
+        exitoPaciente = false;
+        try
+        {
+            var http = Http;
+            var payload = new
+            {
+                nombre = pacienteEdit.nombre,
+                apellido = pacienteEdit.apellido,
+                email = pacienteEdit.email,
+                telefono = pacienteEdit.telefono,
+                ciudad = pacienteEdit.ciudad,
+                tipo_documento = pacienteEdit.tipo_documento,
+                numero_documento = pacienteEdit.numero_documento,
+                genero = pacienteEdit.genero,
+                tipo_sangre = pacienteEdit.tipo_sangre,
+                eps = pacienteEdit.eps
+            };
+            var response = await http.PutAsJsonAsync($"api/admin/usuario/{pacienteEdit.id_usuario}", payload);
+            var result = await response.Content.ReadFromJsonAsync<CrearResponse>();
+            if (result != null && result.ok)
+            {
+                mensajePaciente = "Paciente actualizado correctamente";
+                exitoPaciente = true;
+                pacienteEdit = null;
+            }
+            else
+            {
+                mensajePaciente = result?.mensaje ?? "Error actualizando paciente";
+                exitoPaciente = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajePaciente = "Error: " + ex.Message;
+            exitoPaciente = false;
+        }
+        finally
+        {
+            cargandoGuardar = false;
+        }
+    }
+
+    private async Task ToggleEstado(int id, int estadoActual)
+    {
+        try
+        {
+            var http = Http;
+            var nuevoEstado = estadoActual == 1 ? 0 : 1;
+            var payload = new { estado = nuevoEstado };
+            var response = await http.PutAsJsonAsync($"api/admin/usuario/estado/{id}", payload);
+            var result = await response.Content.ReadFromJsonAsync<CrearResponse>();
+            if (result != null && result.ok)
+            {
+                await CargarUsuarios();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error: " + ex.Message);
+        }
+    }
+
+    private void SetCrear() => tabActual = "crear";
+    private void SetActualizar() => tabActual = "actualizar";
+    private void SetLista() => tabActual = "lista";
+    private void LimpiarFormulario()
+    {
+        var tipoActual = nuevoUsuario.Tipo;
+        nuevoUsuario = new UsuarioForm { Tipo = tipoActual };
+        mensaje = "";
+    }
+    private void CerrarCredenciales()
+    {
+        mostrarCredenciales = false;
+        credencialesEmail = "";
+        credencialesPassword = "";
+    }
+
+    private class UsuarioVM { public int id_usuario { get; set; } public string nombre { get; set; } = ""; public string apellido { get; set; } = ""; public string email { get; set; } = ""; public string rol { get; set; } = ""; public int estado { get; set; } public string tipo_documento { get; set; } = ""; public string numero_documento { get; set; } = ""; public string telefono { get; set; } = ""; public string ciudad { get; set; } = ""; }
+    private class UsuariosResponse { public bool ok { get; set; } public List<UsuarioVM> data { get; set; } = new(); }
+    private class DeptItem { public int id { get; set; } public string nombre { get; set; } = ""; }
+    private class EspItem { public int id { get; set; } public string nombre { get; set; } = ""; }
+    private class ListResponse<T> { public bool ok { get; set; } public List<T> data { get; set; } = new(); }
+    private class CrearResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; public string? email { get; set; } public string? password { get; set; } }
+    private class BuscarResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; public List<PacienteVM> data { get; set; } = new(); }
+    private class PacienteVM { public int id_usuario { get; set; } public string nombre { get; set; } = ""; public string apellido { get; set; } = ""; public string email { get; set; } = ""; public string telefono { get; set; } = ""; public string tipo_documento { get; set; } = ""; public string numero_documento { get; set; } = ""; public string genero { get; set; } = ""; public string ciudad { get; set; } = ""; public string? tipo_sangre { get; set; } public string? eps { get; set; } public string? id_regimen { get; set; } }
+}

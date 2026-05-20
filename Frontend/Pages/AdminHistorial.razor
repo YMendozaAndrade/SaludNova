@@ -1,0 +1,192 @@
+@page "/AdminHistorial"
+@inject HttpClient Http
+@using System.Text.Json
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using System.Text.Json.Serialization;
+
+
+
+<div class="historial-container">
+    <h3 class="section-title">Historial Clinico de Pacientes</h3>
+
+    <div class="search-bar">
+        <input @bind="documentoBusqueda" placeholder="Buscar por numero de documento o nombre..."
+               @onkeypress="HandleEnter" />
+        <button class="btn-primary" @onclick="BuscarHistorial">Buscar</button>
+    </div>
+
+    @if (cargando)
+    {
+        <p class="empty-state">Buscando registros...</p>
+    }
+    else if (!string.IsNullOrEmpty(mensajeError))
+    {
+        <p class="empty-state" style="color:#ff6b8a;">@mensajeError</p>
+    }
+    else if (resultados.Any())
+    {
+        <div class="historial-cards">
+            @foreach (var h in resultados)
+            {
+                <div class="historial-card">
+                    <div class="card-header">
+                        <div>
+                            <h4>@h.paciente_nombre @h.paciente_apellido</h4>
+                            <p>@h.numero_documento - Especialista: @h.esp_nombre @h.esp_apellido</p>
+                        </div>
+                        <span class="badge badge-agendada">@(string.IsNullOrEmpty(h.fecha_cita) ? "N/A" : DateTime.Parse(h.fecha_cita).ToShortDateString())</span>
+                    </div>
+                    <div class="card-body">
+                        @if (!string.IsNullOrEmpty(h.codigo_cie10))
+                        {
+                            <div class="data-row"><strong>CIE-10:</strong> @h.codigo_cie10</div>
+                        }
+                        <div class="data-row"><strong>Motivo:</strong> @h.motivo_consulta</div>
+                        <div class="data-row"><strong>Diagnostico:</strong> @h.diagnostico</div>
+                        @if (!string.IsNullOrEmpty(h.tratamiento))
+                        {
+                            <div class="data-row"><strong>Tratamiento:</strong> @h.tratamiento</div>
+                        }
+                        @if (!string.IsNullOrEmpty(h.presion_arterial) || h.frecuencia_cardiaca > 0 || h.temperatura > 0)
+                        {
+                            <div class="signos-row">
+                                @if (!string.IsNullOrEmpty(h.presion_arterial))
+                                {
+                                    <span>PA: @h.presion_arterial</span>
+                                }
+                                @if (h.frecuencia_cardiaca > 0)
+                                {
+                                    <span>FC: @h.frecuencia_cardiaca bpm</span>
+                                }
+                                @if (h.frecuencia_respiratoria > 0)
+                                {
+                                    <span>FR: @h.frecuencia_respiratoria rpm</span>
+                                }
+                                @if (h.temperatura > 0)
+                                {
+                                    <span>Temp: @h.temperatura C</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="card-footer">
+                        <button class="btn-hc" @onclick="() => descargarHistoria(h.id_historia)">
+                            ⬇️ Descargar
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else if (busco)
+    {
+        <p class="empty-state">No se encontraron registros para esta busqueda.</p>
+    }
+</div>
+
+@code {
+    private string documentoBusqueda = "";
+    private bool busco = false;
+    private bool cargando = false;
+    private string mensajeError = "";
+    private List<HistorialVM> resultados = new();
+
+    private async Task HandleEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BuscarHistorial();
+    }
+
+    private async Task BuscarHistorial()
+    {
+        if (string.IsNullOrWhiteSpace(documentoBusqueda)) return;
+
+        cargando = true;
+        busco = true;
+        resultados.Clear();
+        mensajeError = "";
+
+        try
+        {
+            var http = Http;
+
+            var response = await http.GetAsync($"api/admin/historial?documento={Uri.EscapeDataString(documentoBusqueda)}");
+
+            var content = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var err = JsonSerializer.Deserialize<HistorialResponse>(content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                mensajeError = err?.mensaje ?? "Error en la búsqueda";
+                return;
+            }
+
+            var data = JsonSerializer.Deserialize<HistorialResponse>(
+                content,
+                new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                }
+            );
+
+            if (data?.ok == true)
+            {
+                resultados = data.data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("ERROR REAL: " + ex.Message);
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task descargarHistoria(int id_historia)
+    {
+        try
+        {
+            Console.WriteLine($"ID HISTORIA: {id_historia}");
+            var http = Http;
+            var response = await http.GetAsync($"api/admin/historial/pdf/{id_historia}");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var base64 = Convert.ToBase64String(bytes);
+
+                await JS.InvokeVoidAsync(
+                    "downloadPdf",
+                    $"historia_clinica_{id_historia}.pdf",
+                    base64
+                );
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error imprimiendo: {ex.Message}");
+        }
+    }
+
+    private class HistorialVM
+    {
+        public int id_historia { get; set; }
+
+        public string motivo_consulta { get; set; } = "";
+        public string diagnostico { get; set; } = "";
+        public string tratamiento { get; set; } = "";
+        public string fecha_registro { get; set; } = "";
+        public string fecha_cita { get; set; } = "";
+        public string codigo_cie10 { get; set; } = "";
+        public string presion_arterial { get; set; } = "";
+        public int? frecuencia_cardiaca { get; set; }
+        public int? frecuencia_respiratoria { get; set; }
+        public decimal? temperatura { get; set; }
+        public string paciente_nombre { get; set; } = "";
+        public string paciente_apellido { get; set; } = "";
+        public string numero_documento { get; set; } = "";
+        public string esp_nombre { get; set; } = "";
+        public string esp_apellido { get; set; } = "";
+    }
+    private class HistorialResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; public List<HistorialVM> data { get; set; } = new(); }
+}

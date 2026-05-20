@@ -1,0 +1,213 @@
+@page "/HistorialPaciente"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+<PageTitle>Mi historial - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Paciente</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-volver" @onclick="Volver">🏠 Volver al inicio</button>
+            <button class="btn-logout" @onclick="CerrarSesion">Cerrar sesión</button>
+        </div>
+    </div>
+
+    <div class="subnav">
+        <button class="subnav-btn @(seccion == 0 ? "active" : "")" @onclick="() => CambiarSeccion(0)">📋 Historias clínicas</button>
+        <button class="subnav-btn @(seccion == 1 ? "active" : "")" @onclick="() => CambiarSeccion(1)">🔬 Órdenes y medicamentos</button>
+    </div>
+
+    <div class="main">
+        @if (cargando)
+        {
+            <p class="empty">Cargando...</p>
+        }
+        else if (seccion == 0)
+        {
+            <div class="welcome">
+                <h2>Mis historias clínicas</h2>
+                <p>Todas tus consultas atendidas con sus historias clínicas</p>
+            </div>
+
+            @if (!atendidas.Any())
+            {
+                <p class="empty">No tienes historias clínicas registradas aún.</p>
+            }
+            else
+            {
+                <div class="historial-list">
+                    @foreach (var cita in atendidas)
+                    {
+                        <div class="historial-card">
+                            <div class="historial-info">
+                                <div class="historial-especialidad">@cita.especialidad</div>
+                                <div class="historial-medico">Dr/a. @cita.nombre @cita.apellido</div>
+                                <div class="historial-fecha">📅 @(string.IsNullOrEmpty(cita.fecha) ? "" : DateTime.Parse(cita.fecha).ToString("d 'de' MMMM, yyyy — hh:mm tt"))</div>
+                            </div>
+                            <button class="btn-descargar" @onclick="() => DescargarHistoria(cita.id_cita)">
+                                📄 Descargar PDF
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (seccion == 1)
+        {
+            <div class="welcome">
+                <h2>Órdenes y medicamentos</h2>
+                <p>Exámenes, laboratorios y medicamentos recetados por tus especialistas</p>
+            </div>
+
+            @if (!ordenes.Any())
+            {
+                <p class="empty">No tienes órdenes médicas registradas.</p>
+            }
+            else
+            {
+                <div class="ordenes-grid">
+                    @foreach (var ord in ordenes)
+                    {
+                        <div class="orden-global-card @ord.tipo">
+                            <div class="orden-global-icono">@(ord.tipo == "examen" ? "🔬" : "💊")</div>
+                            <div class="orden-global-body">
+                                <div class="orden-global-tipo">@(ord.tipo == "examen" ? "Examen / Laboratorio" : "Medicamento")</div>
+                                <div class="orden-global-desc">@ord.descripcion</div>
+                                <div class="orden-global-footer">
+                                    <span>Dr/a. @ord.esp_nombre @ord.esp_apellido</span>
+                                    <span>·</span>
+                                    <span>@ord.especialidad</span>
+                                    <span>·</span>
+                                    <span>@(string.IsNullOrEmpty(ord.created_at) ? "" : DateTime.Parse(ord.created_at).ToString("dd/MM/yyyy"))</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+
+        <div class="actions-footer">
+            <button class="btn-secondary" @onclick="Volver">Volver al inicio</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int seccion = 0;
+    private bool cargando = true;
+    private char LetraAvatar => Session.Nombre.Length > 0 ? Session.Nombre[0] : '?';
+
+    private List<CitaHistorialVM> atendidas = new();
+    private List<OrdenPacienteVM> ordenes = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado) { Navigation.NavigateTo("/Login"); return; }
+        await ObtenerIdPaciente();
+        await Task.WhenAll(CargarHistorial(), CargarOrdenes());
+        cargando = false;
+    }
+
+    private void CambiarSeccion(int s) => seccion = s;
+
+    private async Task ObtenerIdPaciente()
+    {
+        try
+        {
+            if (Session.IdPaciente <= 0)
+            {
+                var http = Http;
+                var response = await http.GetFromJsonAsync<PacienteResponse>($"api/citas/paciente/usuario/{Session.IdUsuario}");
+                if (response != null && response.ok)
+                    Session.IdPaciente = response.id_paciente;
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("Error obteniendo paciente: " + ex.Message); }
+    }
+
+    private async Task CargarHistorial()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<CitasResponse>($"api/citas/paciente/{Session.IdPaciente}");
+            if (response != null && response.ok)
+                atendidas = response.data.Where(c => c.estado == "atendida").ToList();
+        }
+        catch (Exception ex) { Console.WriteLine("Error cargando historial: " + ex.Message); }
+    }
+
+    private async Task CargarOrdenes()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<OrdenesPacienteResponse>($"api/citas/ordenes/paciente/{Session.IdPaciente}");
+            if (response != null && response.ok)
+                ordenes = response.data;
+        }
+        catch (Exception ex) { Console.WriteLine("Error cargando ordenes: " + ex.Message); }
+    }
+
+    private async Task DescargarHistoria(int idCita)
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetAsync($"api/citas/historia/pdf/{idCita}");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var base64 = Convert.ToBase64String(bytes);
+                await JS.InvokeVoidAsync("downloadPdf", $"historia_clinica_{idCita}.pdf", base64);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error descargando historia: {ex.Message}");
+        }
+    }
+
+    private void Volver() => Navigation.NavigateTo("/Principal_paciente");
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+        Navigation.NavigateTo("/Login");
+    }
+
+    class CitaHistorialVM
+    {
+        public int id_cita { get; set; }
+        public string fecha { get; set; } = "";
+        public string estado { get; set; } = "";
+        public string nombre { get; set; } = "";
+        public string apellido { get; set; } = "";
+        public string especialidad { get; set; } = "";
+    }
+
+    class OrdenPacienteVM
+    {
+        public int id_orden { get; set; }
+        public string tipo { get; set; } = "";
+        public string descripcion { get; set; } = "";
+        public string created_at { get; set; } = "";
+        public int id_cita { get; set; }
+        public string esp_nombre { get; set; } = "";
+        public string esp_apellido { get; set; } = "";
+        public string especialidad { get; set; } = "";
+    }
+
+    class PacienteResponse { public bool ok { get; set; } public int id_paciente { get; set; } }
+    class CitasResponse { public bool ok { get; set; } public List<CitaHistorialVM> data { get; set; } = new(); }
+    class OrdenesPacienteResponse { public bool ok { get; set; } public List<OrdenPacienteVM> data { get; set; } = new(); }
+}

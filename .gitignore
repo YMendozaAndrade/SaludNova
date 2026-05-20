@@ -1,0 +1,8 @@
+node_modules/
+.env
+Frontend/bin/
+Frontend/obj/
+Frontend/appsettings.Development.json
+*.user
+*.suo
+.vs/

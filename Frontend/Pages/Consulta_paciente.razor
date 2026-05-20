@@ -1,0 +1,473 @@
+@page "/Consulta_paciente/{idCita:int}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject SaludNova.Frontend.Services.SessionService Session
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+<PageTitle>Consulta médica</PageTitle>
+
+<div class="pp">
+
+    <div class="main">
+
+        @if (cargando)
+        {
+            <p class="empty">Cargando consulta...</p>
+        }
+        else
+        {
+            <div class="consulta-container">
+
+                <!-- PACIENTE -->
+                <div class="card paciente-header">
+                    <div class="paciente-info">
+                        <div class="paciente-nombre">
+                            @paciente.nombreCompleto
+                        </div>
+                        <div class="paciente-grid">
+                            <div class="info-item">
+                                <label>• </label>
+                                <span>@paciente.documento</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Edad: </label>
+                                <span>@paciente.edad años</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Género: </label>
+                                <span>@paciente.genero</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Tipo de sangre: </label>
+                                <span class="badge-sangre">@paciente.tipoSangre</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• EPS: </label>
+                                <span>@paciente.eps</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Régimen: </label>
+                                <span>@paciente.regimen</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Teléfono: </label>
+                                <span>@paciente.telefono</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• E-mail: </label>
+                                <span>@paciente.email</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Ciudad de residencia: </label>
+                                <span>@paciente.ciudad</span>
+                            </div>
+                            <div class="info-item">
+                                <label>• Fecha de nacimiento: </label>
+                                <span>@paciente.fechaNacimiento</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-contenido">
+                    <!-- TABS -->
+                    <div class="tabs">
+                        <div class="tab @(tab == 0 ? "active" : "")" @onclick="() => CambiarTab(0)">Historia</div>
+                        <div class="tab @(tab == 1 ? "active" : "")" @onclick="() => CambiarTab(1)">Signos</div>
+                        <div class="tab @(tab == 2 ? "active" : "")" @onclick="() => CambiarTab(2)">Diagnóstico</div>
+                        <div class="tab @(tab == 3 ? "active" : "")" @onclick="() => CambiarTab(3)">Tratamiento</div>
+                        <div class="tab @(tab == 4 ? "active" : "")" @onclick="() => CambiarTab(4)">Órdenes</div>
+                    </div>
+
+                    <!-- CONTENIDO -->
+                    <div class="card">
+
+                        @if (tab == 0)
+                        {
+                            <div class="section-subtitle">Historia clínica</div>
+
+                            <div class="form-group full">
+                                <label>Motivo de consulta</label>
+                                <textarea @bind="historia.motivoConsulta"></textarea>
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Enfermedad actual</label>
+                                <textarea @bind="historia.enfermedadActual"></textarea>
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Inicio síntomas</label>
+                                <input @bind="historia.inicioSintomas" />
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Evolución</label>
+                                <input @bind="historia.evolucion" />
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Intensidad</label>
+                                <input @bind="historia.intensidad" />
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Factores</label>
+                                <input @bind="historia.factoresModifican" />
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Síntomas asociados</label>
+                                <input @bind="historia.sintomasAsociados" />
+                            </div>
+                        }
+
+                        @if (tab == 1)
+                        {
+                            <div class="section-subtitle">Signos vitales</div>
+
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label>Presión Arterial</label>
+                                    <input @bind="historia.presionArterial" />
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Frecuencia Cardiaca</label>
+                                    <input @bind="historia.frecuenciaCardiaca" />
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Temperatura</label>
+                                    <input @bind="historia.temperatura" />
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Frecuencia Respiratoria</label>
+                                    <input @bind="historia.frecuenciaRespiratoria" />
+                                </div>
+                            </div>
+                        }
+
+                        @if (tab == 2)
+                        {
+                            <div class="section-subtitle">Diagnóstico</div>
+
+                            <div class="form-group full">
+                                <label>CIE-10</label>
+                                <input @bind="historia.codigoCie10" />
+                            </div>
+
+                            <div class="form-group full">
+                                <label>Diagnóstico</label>
+                                <textarea @bind="historia.diagnostico"></textarea>
+                            </div>
+                        }
+
+                        @if (tab == 3)
+                        {
+                            <div class="section-subtitle">Tratamiento</div>
+
+                            <div class="form-group full">
+                                <label>Plan</label>
+                                <textarea @bind="historia.tratamiento"></textarea>
+                            </div>
+                        }
+
+                        @if (tab == 4)
+                        {
+                            <div class="section-subtitle">Órdenes médicas</div>
+
+                            <div class="ordenes-form">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Tipo</label>
+                                        <select @bind="nuevaOrdenTipo">
+                                            <option value="examen">Examen / Laboratorio</option>
+                                            <option value="medicamento">Medicamento</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group full">
+                                        <label>Descripción</label>
+                                        <input @bind="nuevaOrdenDesc" placeholder="Indicaciones de la orden..." />
+                                    </div>
+                                    <div class="form-group btn-group">
+                                        <label>&nbsp;</label>
+                                        <button class="btn-agregar-orden" @onclick="AgregarOrden" disabled="@string.IsNullOrWhiteSpace(nuevaOrdenDesc)">+ Agregar</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            @if (ordenes.Count == 0)
+                            {
+                                <p class="empty-ordenes">No hay órdenes agregadas aún.</p>
+                            }
+                            else
+                            {
+                                <div class="ordenes-lista">
+                                    @foreach (var ord in ordenes)
+                                    {
+                                        <div class="orden-item @ord.tipo">
+                                            <div class="orden-icono">@(ord.tipo == "examen" ? "🔬" : "💊")</div>
+                                            <div class="orden-contenido">
+                                                <div class="orden-tipo">@(ord.tipo == "examen" ? "Examen" : "Medicamento")</div>
+                                                <div class="orden-desc">@ord.descripcion</div>
+                                            </div>
+                                            <button class="orden-eliminar" @onclick="() => EliminarOrden(ord.id_orden)" title="Eliminar">✕</button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+
+                        <!-- ACCIONES -->
+                        <div class="actions">
+                            <button class="btn-secondary" @onclick="Volver">Volver</button>
+                            <button class="btn-primary" @onclick="GuardarConsulta">Finalizar consulta</button>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+
+    [Parameter] public int idCita { get; set; }
+
+    private bool cargando = true;
+    private int tab = 0;
+
+    private PacienteVM paciente = new();
+    private HistoriaVM historia = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await CargarConsulta();
+    }
+
+    private void CambiarTab(int t)
+    {
+        tab = t;
+    }
+
+    private async Task CargarConsulta()
+    {
+        if (idCita <= 0)
+        {
+            Console.WriteLine("ID de cita inválido");
+            return;
+        }
+
+        try
+        {
+            var http = Http;
+
+            var data = await http.GetFromJsonAsync<ConsultaResponse>(
+                $"api/citas/consulta/{idCita}");
+
+            if (data != null)
+            {
+                paciente = data.paciente;
+                historia = data.historia ?? new HistoriaVM();
+            }
+
+            await CargarOrdenes();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error cargando consulta: {ex.Message}");
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task GuardarConsulta()
+    {
+        try
+        {
+            var http = Http;
+            var payload = new
+            {
+                idEspecialista = Session.IdEspecialista,
+                motivoConsulta = historia.motivoConsulta,
+                enfermedadActual = historia.enfermedadActual,
+                presionArterial = historia.presionArterial,
+                frecuenciaCardiaca = historia.frecuenciaCardiaca,
+                frecuenciaRespiratoria = historia.frecuenciaRespiratoria,
+                temperatura = historia.temperatura,
+                codigoCie10 = historia.codigoCie10,
+                diagnostico = historia.diagnostico,
+                tratamiento = historia.tratamiento
+            };
+
+            var response = await http.PostAsJsonAsync(
+                $"api/citas/guardar/{idCita}", payload);
+
+            var content = await response.Content.ReadAsStringAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                Navigation.NavigateTo($"/Consulta_finalizada/{idCita}");
+            }
+            else
+            {
+                Console.WriteLine($"Error del backend: {content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error guardando historia: {ex.Message}");
+        }
+    }
+
+    private void Volver()
+    {
+        Navigation.NavigateTo("/Principal_especialista");
+    }
+
+    class PacienteVM
+    {
+        public string nombreCompleto { get; set; } = "";
+
+        public String documento { get; set; } = "";
+
+        public int edad { get; set; }
+
+        public string genero { get; set; } = "";
+
+        public string telefono { get; set; } = "";
+
+        public string email { get; set; } = "";
+
+        public string ciudad { get; set; } = "";
+
+        public string fechaNacimiento { get; set; } = "";
+
+        public string tipoSangre { get; set; } = "";
+
+        public string regimen { get; set; } = "";
+
+        public string eps { get; set; } = "";
+
+    }
+
+    class HistoriaVM
+    {
+        public string motivoConsulta { get; set; } = "";
+
+        public string enfermedadActual { get; set; } = "";
+
+        public string inicioSintomas { get; set; } = "";
+        public string evolucion { get; set; } = "";
+        public string intensidad { get; set; } = "";
+        public string factoresModifican { get; set; } = "";
+        public string sintomasAsociados { get; set; } = "";
+
+        public string antecedentesPersonales { get; set; } = "";
+        public string antecedentesFamiliares { get; set; } = "";
+        public string alergias { get; set; } = "";
+
+        public string respiratorio { get; set; } = "";
+        public string cardiovascular { get; set; } = "";
+        public string digestivo { get; set; } = "";
+
+        public string presionArterial { get; set; } = "";
+        public int? frecuenciaCardiaca { get; set; }
+        public int? frecuenciaRespiratoria { get; set; }
+        public decimal? temperatura { get; set; }
+
+        public decimal? saturacionOxigeno { get; set; }
+        public decimal? peso { get; set; }
+        public decimal? talla { get; set; }
+
+        public string codigoCie10 { get; set; } = "";
+        public string diagnostico { get; set; } = "";
+
+        public string tratamiento { get; set; } = "";
+
+        public string recomendaciones { get; set; } = "";
+
+        public string evolucionNotas { get; set; } = "";
+    }
+
+    class CitaVM
+    {
+        public string estado { get; set; } = "";
+    }
+
+    class ConsultaResponse
+    {
+        public bool ok { get; set; }
+        public PacienteVM paciente { get; set; } = new();
+        public HistoriaVM? historia { get; set; }
+        public CitaVM cita { get; set; } = new();
+    }
+
+    // ─── Órdenes ───
+    private List<OrdenVM> ordenes = new();
+    private string nuevaOrdenTipo = "examen";
+    private string nuevaOrdenDesc = "";
+
+    class OrdenVM
+    {
+        public int id_orden { get; set; }
+        public string tipo { get; set; } = "";
+        public string descripcion { get; set; } = "";
+        public string created_at { get; set; } = "";
+    }
+
+    class OrdenesResponse
+    {
+        public bool ok { get; set; }
+        public List<OrdenVM> data { get; set; } = new();
+    }
+
+    private async Task CargarOrdenes()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<OrdenesResponse>($"api/citas/ordenes/cita/{idCita}");
+            if (response != null && response.ok)
+                ordenes = response.data;
+        }
+        catch { }
+    }
+
+    private async Task AgregarOrden()
+    {
+        if (string.IsNullOrWhiteSpace(nuevaOrdenDesc)) return;
+        try
+        {
+            var http = Http;
+            var payload = new { tipo = nuevaOrdenTipo, descripcion = nuevaOrdenDesc };
+            var response = await http.PostAsJsonAsync($"api/citas/ordenes/{idCita}", payload);
+            if (response.IsSuccessStatusCode)
+            {
+                nuevaOrdenDesc = "";
+                await CargarOrdenes();
+            }
+        }
+        catch { }
+    }
+
+    private async Task EliminarOrden(int idOrden)
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.DeleteAsync($"api/citas/ordenes/{idOrden}");
+            if (response.IsSuccessStatusCode)
+                await CargarOrdenes();
+        }
+        catch { }
+    }
+}

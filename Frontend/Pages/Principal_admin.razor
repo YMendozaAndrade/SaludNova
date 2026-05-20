@@ -1,0 +1,156 @@
+@page "/Principal_admin"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject SaludNova.Frontend.Services.SessionService Session
+@inject HttpClient Http
+
+<PageTitle>Admin - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Administrador</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-logout" @onclick="CerrarSesion">Cerrar sesion</button>
+        </div>
+    </div>
+
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="sidebar-menu">
+                <button class="menu-btn @(activeTab == "principal" ? "active" : "")" @onclick="SetPrincipal">
+                    Principal
+                </button>
+                <button class="menu-btn @(activeTab == "usuarios" ? "active" : "")" @onclick="SetUsuarios">
+                    Usuarios
+                </button>
+                <button class="menu-btn @(activeTab == "citas" ? "active" : "")" @onclick="SetCitas">
+                    Citas
+                </button>
+                <button class="menu-btn @(activeTab == "pagos" ? "active" : "")" @onclick="SetPagos">
+                    Pagos
+                </button>
+                <button class="menu-btn @(activeTab == "historial" ? "active" : "")" @onclick="SetHistorial">
+                    Historial
+                </button>
+            </div>
+        </aside>
+
+        <main class="admin-content">
+            @if (activeTab == "principal")
+            {
+                <div class="welcome">
+                    <h2>Bienvenido/a, @Session.Nombre</h2>
+                    <p>Resumen general del sistema SaludNova</p>
+                </div>
+                @if (cargandoStats)
+                {
+                    <p class="empty-state">Cargando estadisticas...</p>
+                }
+                else
+                {
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Total Pacientes</div>
+                            <div class="stat-value blue">@stats.TotalPacientes</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Especialistas Activos</div>
+                            <div class="stat-value green">@stats.TotalEspecialistas</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Citas Mes Actual</div>
+                            <div class="stat-value purple">@stats.CitasMes</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Ingresos Totales</div>
+                            <div class="stat-value gold">$@((stats.TotalIngresos / 100m).ToString("N0"))</div>
+                        </div>
+                    </div>
+                }
+            }
+            else if (activeTab == "usuarios")
+            {
+                <AdminUsuarios />
+            }
+            else if (activeTab == "citas")
+            {
+                <AdminCitas />
+            }
+            else if (activeTab == "pagos")
+            {
+                <AdminPagos />
+            }
+            else if (activeTab == "historial")
+            {
+                <AdminHistorial />
+            }
+        </main>
+    </div>
+</div>
+
+@code {
+    private string activeTab = "principal";
+    private bool cargandoStats = true;
+    private DashboardStats stats = new();
+
+    private char LetraAvatar => Session.Nombre.Length > 0 ? Session.Nombre[0] : '?';
+
+    private void SetPrincipal() => activeTab = "principal";
+    private void SetUsuarios() => activeTab = "usuarios";
+    private void SetCitas() => activeTab = "citas";
+    private void SetPagos() => activeTab = "pagos";
+    private void SetHistorial() => activeTab = "historial";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado)
+        {
+            Navigation.NavigateTo("/Login");
+            return;
+        }
+        await CargarStats();
+    }
+
+    private async Task CargarStats()
+    {
+        cargandoStats = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<StatsResponse>("api/admin/dashboard/stats");
+            if (response != null && response.ok)
+            {
+                stats = response.data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error cargando stats: " + ex.Message);
+        }
+        finally
+        {
+            cargandoStats = false;
+        }
+    }
+
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+        Navigation.NavigateTo("/Login");
+    }
+
+    private class DashboardStats { 
+        public int TotalPacientes { get; set; } 
+    public int TotalEspecialistas { get; set; } 
+    public int CitasMes { get; set; } 
+    public long TotalIngresos { get; set; } 
+    public long IngresosMensual { get; set; } }
+    private class StatsResponse { 
+        public bool ok { get; set; } 
+        public DashboardStats data { get; set; } = new(); }
+}

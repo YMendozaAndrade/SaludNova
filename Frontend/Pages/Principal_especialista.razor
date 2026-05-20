@@ -1,0 +1,391 @@
+@page "/Principal_especialista"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+<PageTitle>Panel Médico - SaludNova</PageTitle>
+
+<div class="pp">
+
+    <!-- NAVBAR -->
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">Dr/a. @Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Especialista</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-logout" @onclick="CerrarSesion">Cerrar sesión</button>
+        </div>
+    </div>
+
+    <div class="main">
+
+        <!-- BIENVENIDA -->
+        <div class="welcome">
+            <h2>Agenda médica 👨‍⚕️</h2>
+            <p>Gestiona tus pacientes y citas programadas</p>
+        </div>
+
+        @if (notificaciones.Any(n => !n.leido))
+        {
+            <div class="notificaciones-banner">
+                <div class="notif-header">
+                    <span class="notif-titulo">🔔 Notificaciones importantes</span>
+                    <button class="btn-notif-leer" @onclick="MarcarTodasLeidas">Marcar todas como leídas</button>
+                </div>
+                @foreach (var notif in notificaciones.Where(n => !n.leido).Take(5))
+                {
+                    <div class="notif-item" @onclick="() => MarcarLeida(notif.id_notificacion)">
+                        <div class="notif-punto"></div>
+                        <div class="notif-contenido">
+                            <span class="notif-mensaje">@notif.mensaje</span>
+                            <span class="notif-fecha">@(string.IsNullOrEmpty(notif.fecha_creacion) ? "" : DateTime.Parse(notif.fecha_creacion).ToString("dd/MM/yyyy hh:mm tt"))</span>
+                        </div>
+                        <span class="notif-cerrar" @onclick:stopPropagation @onclick="() => MarcarLeida(notif.id_notificacion)">✕</span>
+                    </div>
+                }
+            </div>
+        }
+
+        <!-- ESTADÍSTICAS -->
+        <div class="cards-grid">
+            <div class="stat-card">
+                <div class="stat-label">Citas hoy</div>
+                <div class="stat-value blue">
+                    @citas.Count(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha).Date == DateTime.Today)
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Citas pendientes</div>
+                <div class="stat-value">
+                    @citas.Count(c => c.estado == "agendada")
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-label">Citas atendidas</div>
+                <div class="stat-value green">
+                    @citas.Count(c => c.estado == "atendida")
+                </div>
+            </div>
+
+            <div class="stat-card clickable" @onclick="IrDisponibilidad">
+                <div class="stat-label">Mi Disponibilidad</div>
+                <div class="stat-value blue">📅</div>
+            </div>
+        </div>
+
+        <!-- LISTA DE CITAS -->
+            <div class="section-title">
+                Mis pacientes
+                <div class="section-actions">
+                    <button class="btn-refresh" @onclick="RecargarDatos" title="Refrescar datos">🔄</button>
+                </div>
+            </div>
+
+        <div class="filtros-dias">
+            <button class="filtro-btn @(filtroDias == "todas" ? "active" : "")" @onclick='() => filtroDias = "todas"'>Todas</button>
+            <button class="filtro-btn @(filtroDias == "hoy" ? "active" : "")" @onclick='() => filtroDias = "hoy"'>Hoy</button>
+            <button class="filtro-btn @(filtroDias == "semana" ? "active" : "")" @onclick='() => filtroDias = "semana"'>Esta semana</button>
+            <button class="filtro-btn @(filtroDias == "mes" ? "active" : "")" @onclick='() => filtroDias = "mes"'>Este mes</button>
+        </div>
+
+        @if (cargando)
+        {
+            <p class="empty">Cargando citas...</p>
+        }
+        else
+        {
+            var citasFiltradas = CitasFiltradas;
+            if (!citasFiltradas.Any())
+            {
+                <p class="empty">No hay citas en este filtro.</p>
+            }
+            else
+            {
+                var hoy = DateTime.Today;
+                foreach (var grupo in citasFiltradas)
+                {
+                    var fechaGrupo = DateTime.Parse(grupo.Key);
+                    var esHoy = fechaGrupo.Date == hoy;
+                    var esManana = fechaGrupo.Date == hoy.AddDays(1);
+                    var esAyer = fechaGrupo.Date == hoy.AddDays(-1);
+                    var titulo = esHoy ? "Hoy" : esManana ? "Mañana" : esAyer ? "Ayer" : fechaGrupo.ToString("dddd, d 'de' MMMM");
+
+                    <div class="dia-grupo">
+                        <div class="dia-header">@titulo</div>
+                        @foreach (var cita in grupo)
+                        {
+                            <div class="cita-item">
+                                <div class="cita-info">
+                                    <span class="cita-paciente">👤 @cita.nombre @cita.apellido</span>
+                                    <span class="cita-fecha">⏰ @(string.IsNullOrEmpty(cita.fecha) ? "" : DateTime.Parse(cita.fecha).ToString("hh:mm tt"))</span>
+                                </div>
+                                <div class="cita-actions">
+                                    <span class="badge @(cita.estado == "agendada" ? "badge-agendada" : cita.estado == "atendida" ? "badge-finalizada" : "badge-cancelada")">@cita.estado</span>
+                                    @if (cita.estado == "agendada" || cita.estado == "reprogramada")
+                                    {
+                                        <button class="btn-sm btn-rep" @onclick="() => AtenderCita(cita.id_cita)">Atender</button>
+                                        <button class="btn-sm btn-can" @onclick="() => CancelarCita(cita.id_cita)">Cancelar</button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+
+    private List<CitaVM> citas = new();
+    private bool cargando = true;
+    private List<NotificacionVM> notificaciones = new();
+    private string filtroDias = "todas";
+
+    private List<IGrouping<string, CitaVM>> CitasFiltradas
+    {
+        get
+        {
+            var ordenadas = citas.OrderByDescending(c => c.fecha);
+            IEnumerable<CitaVM> filtradas = ordenadas;
+            if (filtroDias == "hoy")
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha).Date == DateTime.Today);
+            else if (filtroDias == "semana")
+            {
+                var inicioSemana = DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek);
+                var finSemana = inicioSemana.AddDays(7);
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha) >= inicioSemana && DateTime.Parse(c.fecha) < finSemana);
+            }
+            else if (filtroDias == "mes")
+            {
+                var inicioMes = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var finMes = inicioMes.AddMonths(1);
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha) >= inicioMes && DateTime.Parse(c.fecha) < finMes);
+            }
+            return filtradas.GroupBy(c =>
+            {
+                var d = DateTime.Parse(c.fecha);
+                return d.ToString("yyyy-MM-dd");
+            }).OrderByDescending(g => g.Key).ToList();
+        }
+    }
+
+    private char LetraAvatar =>
+        !string.IsNullOrEmpty(Session.Nombre) ? Session.Nombre[0] : '?';
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado) { await RestaurarSesion(); }
+        if (!Session.EstaAutenticado)
+        {
+            Navigation.NavigateTo("/Login");
+            return;
+        }
+
+        await ObtenerIdEspecialista();
+        await CargarCitas();
+        await CargarNotificaciones();
+    }
+
+    private async Task RestaurarSesion()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string>("localStorage.getItem", "session");
+            if (!string.IsNullOrEmpty(json))
+            {
+                var data = System.Text.Json.JsonSerializer.Deserialize<SaludNova.Frontend.Services.SessionService>(json);
+                if (data != null && data.IdUsuario > 0)
+                {
+                    Session.IdUsuario = data.IdUsuario; Session.IdPaciente = data.IdPaciente;
+                    Session.IdEspecialista = data.IdEspecialista; Session.Nombre = data.Nombre;
+                    Session.Apellido = data.Apellido; Session.Email = data.Email;
+                    Session.IdRol = data.IdRol; Session.Token = data.Token;
+                    Http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Session.Token);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private async Task RecargarDatos()
+    {
+        await ObtenerIdEspecialista();
+        await CargarCitas();
+        await CargarNotificaciones();
+    }
+
+    // Obtener ID del especialista desde el usuario
+    private async Task ObtenerIdEspecialista()
+    {
+        try
+        {
+            var http = Http;
+
+            var response = await http.GetFromJsonAsync<EspecialistaResponse>(
+                $"api/citas/especialista/usuario/{Session.IdUsuario}");
+
+            if (response != null && response.ok)
+                Session.IdEspecialista = response.id_especialista;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error obteniendo especialista: {ex.Message}");
+        }
+    }
+
+    // Cargar citas del especialista
+    private async Task CargarCitas()
+    {
+        cargando = true;
+
+        try
+        {
+            var http = Http;
+
+            var response = await http.GetFromJsonAsync<CitasResponse>(
+                $"api/citas/especialista/{Session.IdEspecialista}");
+
+            if (response != null && response.ok)
+                citas = response.data;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error cargando citas: {ex.Message}");
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    // Marcar como atendida
+    private async Task AtenderCita(int idCita)
+    {
+        try
+        {
+            /*var http = Http;
+
+            var response = await http.PutAsJsonAsync(
+                $"api/citas/atender/{idCita}", new { });
+
+            if (response.IsSuccessStatusCode)
+                await CargarCitas(); */
+
+            Navigation.NavigateTo($"/Consulta_paciente/{idCita}");
+        }
+        catch
+        {
+            Console.WriteLine("Error al atender cita");
+        }
+    }
+
+    // Cancelar cita
+    private async Task CancelarCita(int idCita)
+    {
+        try
+        {
+            var http = Http;
+
+            var response = await http.PutAsJsonAsync(
+                $"api/citas/cancelar/{idCita}", new { });
+
+            if (response.IsSuccessStatusCode)
+                await CargarCitas();
+        }
+        catch
+        {
+            Console.WriteLine("Error al cancelar cita");
+        }
+    }
+
+    private async Task CargarNotificaciones()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<NotificacionesResponse>($"api/notificaciones/{Session.IdUsuario}");
+            if (response != null && response.ok)
+                notificaciones = response.data;
+        }
+        catch { }
+    }
+
+    private async Task MarcarLeida(int idNotificacion)
+    {
+        try
+        {
+            var http = Http;
+            await Http.PutAsJsonAsync($"api/notificaciones/leer/{idNotificacion}", new { });
+            var notif = notificaciones.FirstOrDefault(n => n.id_notificacion == idNotificacion);
+            if (notif != null) notif.leido = true;
+        }
+        catch { }
+    }
+
+    private async Task MarcarTodasLeidas()
+    {
+        try
+        {
+            var http = Http;
+            await Http.PutAsJsonAsync($"api/notificaciones/leer-todas/{Session.IdUsuario}", new { });
+            foreach (var n in notificaciones) n.leido = true;
+        }
+        catch { }
+    }
+
+    // Logout
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+        Navigation.NavigateTo("/Login");
+    }
+
+    private void IrDisponibilidad() => Navigation.NavigateTo("/DisponibilidadEspecialista");
+
+    private class CitaVM
+    {
+        public int id_cita { get; set; }
+        public string fecha { get; set; } = "";
+        public string estado { get; set; } = "";
+        public string nombre { get; set; } = "";   // paciente
+        public string apellido { get; set; } = ""; // paciente
+    }
+
+    private class EspecialistaResponse
+    {
+        public bool ok { get; set; }
+        public int id_especialista { get; set; }
+    }
+
+    private class CitasResponse
+    {
+        public bool ok { get; set; }
+        public List<CitaVM> data { get; set; } = new();
+    }
+
+    private class NotificacionVM
+    {
+        public int id_notificacion { get; set; }
+        public string mensaje { get; set; } = "";
+        public string tipo { get; set; } = "";
+        public bool leido { get; set; }
+        public int id_referencia { get; set; }
+        public string fecha_creacion { get; set; } = "";
+    }
+
+    private class NotificacionesResponse
+    {
+        public bool ok { get; set; }
+        public List<NotificacionVM> data { get; set; } = new();
+    }
+}

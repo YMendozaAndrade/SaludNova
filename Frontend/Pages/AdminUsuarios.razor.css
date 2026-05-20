@@ -1,0 +1,214 @@
+.usuarios-container { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 24px; 
+    padding: 24px;
+}
+.section-title { 
+    font-size: 20px; 
+    font-weight: 700; 
+    color: #fff; 
+    margin-bottom: 16px; 
+}
+.tabs-header { 
+    display: flex; 
+    gap: 12px; 
+    border-bottom: 1px solid rgba(255,255,255,0.1); 
+    padding-bottom: 16px; 
+    margin-bottom: 24px; 
+}
+.tab-btn { 
+    background: transparent; 
+    border: none; 
+    color: rgba(255,255,255,0.6); 
+    font-size: 14px; 
+    font-weight: 600; 
+    padding: 10px 20px; 
+    cursor: pointer; 
+    border-radius: 10px; 
+    transition: all 0.2s; 
+}
+.tab-btn.active { 
+    background: rgba(111,174,255,0.15); 
+    color: #6faeff; 
+    border: 1px solid rgba(111,174,255,0.3); 
+}
+.form-card { 
+    background: rgba(255,255,255,0.05); 
+    border: 1px solid rgba(255,255,255,0.1); 
+    border-radius: 20px; 
+    padding: 24px; 
+}
+.form-grid { 
+    display: grid; 
+    grid-template-columns: repeat(2, 1fr); 
+    gap: 16px; 
+    margin-bottom: 20px; 
+}
+.field-group { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 6px; 
+}
+.field-group label { 
+    font-size: 11px; 
+    color: rgba(255,255,255,0.5); 
+    text-transform: uppercase; 
+}
+.field-group input, .field-group select { 
+    background: rgba(255,255,255,0.06); 
+    border: 1px solid rgba(255,255,255,0.1); 
+    border-radius: 10px; 
+    padding: 12px; 
+    color: #fff; 
+    font-size: 14px; 
+}
+.btn-primary { 
+    background: linear-gradient(135deg, #4f8ef7, #9b59f5); 
+    color: #fff; 
+    border: none; 
+    padding: 12px 24px; 
+    border-radius: 12px; 
+    font-weight: 600; 
+    cursor: pointer; 
+    transition: all 0.2s; 
+}
+.btn-primary:hover { 
+    transform: translateY(-2px); 
+}
+.data-table { 
+    width: 100%; 
+    border-collapse: collapse; 
+}
+.data-table th { 
+    text-align: left; 
+    padding: 12px; 
+    border-bottom: 1px solid rgba(255,255,255,0.1); 
+    color: rgba(255,255,255,0.5); 
+    font-size: 12px; 
+    text-transform: uppercase; 
+}
+.data-table td { 
+    padding: 12px; 
+    border-bottom: 1px solid rgba(255,255,255,0.05); 
+    color: #fff; 
+}
+.badge { 
+    padding: 4px 8px; 
+    border-radius: 20px; 
+    font-size: 10px; 
+    font-weight: 600; 
+}
+.badge-agendada { 
+    background: rgba(46,204,113,0.15); 
+    color: #2ecc71; 
+    border: 1px solid rgba(46,204,113,0.3); 
+}
+.badge-cancelada { 
+    background: rgba(255,107,138,0.15); 
+    color: #ff6b8a; 
+    border: 1px solid rgba(255,107,138,0.3); 
+}
+
+.btn-sm { 
+    padding: 6px 12px; 
+    border-radius: 8px; 
+    font-size: 11px; 
+    border: none; 
+    cursor: pointer; 
+    transition: all 0.2s; 
+}
+.btn-toggle { 
+    background: rgba(255,193,7,0.1); 
+    color: #ffc107; 
+    border: 1px solid rgba(255,193,7,0.3); 
+}
+.btn-toggle:hover { 
+    background: rgba(255,193,7,0.2); 
+}
+.mensaje { 
+    padding: 10px; 
+    border-radius: 8px; 
+    margin-top: 12px; 
+    font-size: 13px; 
+}
+.exito { 
+    background: rgba(46,204,113,0.1); 
+    color: #2ecc71; 
+    border: 1px solid rgba(46,204,113,0.3); 
+}
+.error { 
+    background: rgba(255,107,138,0.1); 
+    color: #ff6b8a; 
+    border: 1px solid rgba(255,107,138,0.3); 
+}
+
+.search-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.search-bar input {
+    flex: 1;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 12px;
+    color: #fff;
+    font-size: 14px;
+}
+.edit-header h4 {
+    color: #fff;
+    margin: 16px 0 8px;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+.modal-content {
+    background: #1a1a2e;
+    border: 1px solid rgba(111,174,255,0.3);
+    border-radius: 20px;
+    padding: 32px;
+    max-width: 420px;
+    width: 90%;
+    text-align: center;
+}
+.modal-content h4 {
+    color: #6faeff;
+    font-size: 18px;
+    margin: 0 0 8px;
+}
+.credenciales-box {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    text-align: left;
+}
+.cred-field {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.cred-field:last-child {
+    border-bottom: none;
+}
+.cred-label {
+    color: rgba(255,255,255,0.4);
+    font-size: 12px;
+    text-transform: uppercase;
+}
+.cred-value {
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+}

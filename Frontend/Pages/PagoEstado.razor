@@ -1,0 +1,167 @@
+@page "/pagos/estado/{id_pago:int}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+
+<PageTitle>Estado del pago - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Paciente</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main">
+        @if (cargando)
+        {
+            <div class="procesando-container">
+                <div class="spinner"></div>
+                <p>Verificando estado del pago...</p>
+            </div>
+        }
+        else
+        {
+            <div class="estado-container">
+                @if (estado == "aprobada")
+                {
+                    <div class="estado-card aprobado">
+                        <div class="estado-icon">✅</div>
+                        <h3>¡Pago aprobado!</h3>
+                        <p>Tu pago ha sido procesado exitosamente.</p>
+                        <div class="estado-detalle">
+                            <p><strong>Concepto:</strong> @conceptoTexto</p>
+                            <p><strong>Monto:</strong> @montoTexto</p>
+                        </div>
+                    </div>
+                }
+                else if (estado == "rechazada")
+                {
+                    <div class="estado-card rechazado">
+                        <div class="estado-icon">❌</div>
+                        <h3>Pago rechazado</h3>
+                        <p>Tu pago no pudo ser procesado. Intenta nuevamente.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="estado-card pendiente">
+                        <div class="estado-icon">⏳</div>
+                        <h3>Pago pendiente</h3>
+                        <p>Tu pago está siendo procesado. Verifica el estado más tarde.</p>
+                    </div>
+                }
+
+                <div class="estado-acciones">
+                    <button class="btn-secondary" @onclick="VolverPagos">Ver mis pagos</button>
+                    @if (estado == "rechazada")
+                    {
+                        <button class="btn-pagar-wompi" @onclick="Reintentar">Intentar de nuevo</button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int id_pago { get; set; }
+
+    private bool cargando = true;
+    private string estado = "";
+    private string concepto = "";
+    private int monto_cents = 0;
+
+    private string conceptoTexto => concepto switch
+    {
+        "cita_particular" => "Cita particular",
+        _ => concepto
+    };
+
+    private string montoTexto => $"{monto_cents / 100m:C0}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await VerificarEstado();
+    }
+
+    private async Task VerificarEstado()
+    {
+        cargando = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<PagoResponse>($"api/pagos/{id_pago}");
+
+            if (response != null && response.ok)
+            {
+                estado = response.data.estado;
+                concepto = response.data.concepto;
+                monto_cents = response.data.monto_cents;
+
+                if (!string.IsNullOrEmpty(response.data.wompi_transaction_id))
+                {
+                    var wompiResponse = await http.GetAsync($"api/pagos/wompi/{response.data.wompi_transaction_id}");
+                    var wompiData = await wompiResponse.Content.ReadFromJsonAsync<WompiStateResponse>();
+
+                    if (wompiData != null && wompiData.ok)
+                    {
+                        var wompiStatus = wompiData.wompi_status;
+                        estado = wompiStatus switch
+                        {
+                            "APPROVED" => "aprobada",
+                            "DECLINED" => "rechazada",
+                            _ => "pendiente"
+                        };
+
+                        await http.PutAsJsonAsync($"api/pagos/actualizar-estado/{id_pago}", new { estado });
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error verificando estado: {ex.Message}");
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void VolverPagos()
+    {
+        Navigation.NavigateTo("/Pagos");
+    }
+
+    private void Reintentar()
+    {
+        Navigation.NavigateTo($"/PasarelaPago?concepto={concepto}");
+    }
+
+    private class PagoResponse
+    {
+        public bool ok { get; set; }
+        public PagoData data { get; set; } = new();
+    }
+
+    private class PagoData
+    {
+        public int id_pago { get; set; }
+        public int monto_cents { get; set; }
+        public string concepto { get; set; } = "";
+        public string estado { get; set; } = "";
+        public string wompi_transaction_id { get; set; } = "";
+    }
+
+    private class WompiStateResponse
+    {
+        public bool ok { get; set; }
+        public string wompi_status { get; set; } = "";
+    }
+}

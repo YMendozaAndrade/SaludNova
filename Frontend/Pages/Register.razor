@@ -1,0 +1,202 @@
+@page "/Register"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div class="container">
+    <div class="card">
+
+        @if (paso == 1)
+        {
+            <h2 class="textReg">Datos Personales</h2>
+            <EditForm Model="@paciente" OnValidSubmit="IrPaso2" class="datas">
+                <DataAnnotationsValidator />
+
+                <div class="grid_data">
+
+                    <div class="field-group">
+                        <label>Tipo de documento</label>
+                        <InputSelect class="field" @bind-Value="paciente.Tipo_Documento">
+                            <option value="">Seleccione...</option>
+                            <option value="CC">Cédula de Ciudadanía</option>
+                            <option value="TI">Tarjeta de Identidad</option>
+                            <option value="CE">Cédula de Extranjería</option>
+                        </InputSelect>
+                    </div>
+
+                    <div class="field-group">
+                        <label>Número de Documento</label>
+                        <InputText class="field" @bind-Value="paciente.Numero_Documento" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Nombre</label>
+                        <InputText class="field" @bind-Value="paciente.Nombre" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Apellido</label>
+                        <InputText class="field" @bind-Value="paciente.Apellido" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Correo electrónico</label>
+                        <InputText class="field" type="email" @bind-Value="paciente.Email" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Contraseña</label>
+                        <InputText class="field" type="password" @bind-Value="paciente.Password" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Género</label>
+                        <InputSelect class="field" @bind-Value="paciente.Genero">
+                            <option value="">Seleccione...</option>
+                            <option value="Masculino">Masculino</option>
+                            <option value="Femenino">Femenino</option>
+                            <option value="Otro">Prefiero no responder</option>
+                        </InputSelect>
+                    </div>
+
+                    <div class="field-group">
+                        <label>Teléfono</label>
+                        <InputText class="field" @bind-Value="paciente.Telefono" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Ciudad</label>
+                        <InputText class="field" @bind-Value="paciente.Ciudad" />
+                    </div>
+
+                    <button type="submit" class="register full-width">
+                        Siguiente →
+                    </button>
+
+                    <button type="button" class="alt full-width" @onclick='() => Navigation.NavigateTo("/Login")'>
+                        Volver al Login
+                    </button>
+
+                </div>
+            </EditForm>
+        }
+
+        @if (paso == 2)
+        {
+            <h2 class="textReg">Datos de Salud</h2>
+            <EditForm Model="@paciente" OnValidSubmit="ProcesarRegistro" class="datas">
+                <DataAnnotationsValidator />
+
+                <div class="grid_data">
+
+                    <div class="field-group">
+                        <label>Fecha de Nacimiento</label>
+                        <InputDate class="field" @bind-Value="paciente.Fecha_Nacimiento" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Tipo de Sangre</label>
+                        <InputSelect class="field" @bind-Value="paciente.Tipo_Sangre">
+                            <option value="">Seleccione...</option>
+                            @foreach (var tipo_sangre in tipos_sangre)
+                            {
+                                <option value="@tipo_sangre.Id">@tipo_sangre.Nombre</option>
+                            }
+                        </InputSelect>
+                    </div>
+
+                    <div class="field-group">
+                        <label>EPS</label>
+                        <InputText class="field" @bind-Value="paciente.EPS" />
+                    </div>
+
+                    <div class="field-group">
+                        <label>Régimen de Salud</label>
+                        <InputSelect class="field" @bind-Value="paciente.Id_Regimen">
+                            <option value="0">Seleccione...</option>
+                            @foreach (var regimen in regimenes)
+                            {
+                                <option value="@regimen.Id">@regimen.Nombre</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(mensaje))
+                {
+                    <div class="alert-container full-width">
+                        <p class="mensaje-alerta">@mensaje</p>
+                    </div>
+                }
+
+                <button type="submit" class="register full-width" disabled="@cargando">
+                    @(cargando ? "Registrando..." : "Registrar")
+                </button>
+
+                <button type="button" class="alt full-width" @onclick="() => paso = 1">
+                    ← Volver
+                </button>
+            </EditForm>
+        }
+    </div>
+</div>
+
+@code {
+    private PacienteModel paciente = new PacienteModel();
+    private bool cargando = false;
+    private string mensaje = "";
+    private int paso = 1;
+
+    private List<(int Id, string Nombre)> regimenes = new()
+    {
+        (1, "Contributivo"),
+        (2, "Subsidiado"),
+        (3, "Especial")
+    };
+
+    private List<(int Id, string Nombre)> tipos_sangre = new()
+    {
+        (1, "A+"),
+        (2, "A-"),
+        (3, "B+"),
+        (4, "B-"),
+        (5, "AB+"),
+        (6, "AB-"),
+        (7, "O+"),
+        (8, "O-")
+    };
+
+    private void IrPaso2()
+    {
+        paso = 2;
+    }
+
+    private async Task ProcesarRegistro()
+    {
+        cargando = true;
+        mensaje = "";
+        try
+        {
+            var http = Http;
+            var response = await http.PostAsJsonAsync("api/usuarios/registrar", paciente);
+            if (response.IsSuccessStatusCode)
+            {
+                mensaje = "¡Registro exitoso! Redirigiendo...";
+                await Task.Delay(2000);
+                Navigation.NavigateTo("/Login");
+            }
+            else
+            {
+                mensaje = "Error: El servidor no pudo procesar el registro.";
+            }
+        }
+        catch (Exception)
+        {
+            mensaje = "Error de conexión: Verifica el servidor.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+}

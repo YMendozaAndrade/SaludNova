@@ -1,0 +1,655 @@
+@page "/Principal_paciente"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+
+<PageTitle>Principal - SaludNova</PageTitle>
+
+<div class="pp">
+
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Paciente</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-nav" @onclick="IrAPagos" title="Pagos">💳 Pagos</button>
+            <button class="btn-nav btn-historial" @onclick="IrAHistorial" title="Historial">📋 Historial</button>
+            <button class="btn-logout" @onclick="CerrarSesion">Cerrar sesión</button>
+        </div>
+    </div>
+
+    <div class="main">
+
+        <div class="welcome">
+            <h2>¡Bienvenido/a, @Session.Nombre! 👋</h2>
+            <p>Aquí puedes gestionar todas tus citas médicas</p>
+        </div>
+
+        <div class="cards-grid">
+            <div class="stat-card">
+                <div class="stat-label">Citas activas</div>
+                <div class="stat-value blue">@citas.Count(c => c.estado == "agendada" || c.estado == "reprogramada")
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Próxima cita</div>
+                <div class="stat-value-sm">
+                    @{
+                        var proxima = citas.Where(c => (c.estado == "agendada" || c.estado == "reprogramada") && !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha) >=
+                    DateTime.Now)
+                                          .OrderBy(c => c.fecha).FirstOrDefault();
+                    }
+                    @(proxima != null && !string.IsNullOrEmpty(proxima.fecha) ? DateTime.Parse(proxima.fecha).ToString("MMM d, yyyy") : "Sin citas")
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Citas canceladas</div>
+                <div class="stat-value red">@citas.Count(c => c.estado == "cancelada")</div>
+            </div>
+        </div>
+
+        <div class="section-title">
+            Mis citas
+            <div class="section-actions">
+                <button class="btn-refresh" @onclick="RecargarDatos" title="Refrescar datos">🔄</button>
+                <button class="btn-agendar" @onclick="() => mostrarModalAgendar = true">+ Agendar cita</button>
+                <button class="btn-particular" @onclick="IrAPagos">Solicitar cita particular</button>
+            </div>
+        </div>
+
+        <div class="filtros-dias">
+            <button class="filtro-btn @(filtroDias == "todas" ? "active" : "")" @onclick='() => filtroDias = "todas"'>Todas</button>
+            <button class="filtro-btn @(filtroDias == "hoy" ? "active" : "")" @onclick='() => filtroDias = "hoy"'>Hoy</button>
+            <button class="filtro-btn @(filtroDias == "semana" ? "active" : "")" @onclick='() => filtroDias = "semana"'>Esta semana</button>
+            <button class="filtro-btn @(filtroDias == "mes" ? "active" : "")" @onclick='() => filtroDias = "mes"'>Este mes</button>
+        </div>
+
+        @if (cargando)
+        {
+            <p class="empty">Cargando citas...</p>
+        }
+        else
+        {
+            var citasFiltradas = CitasFiltradas;
+            if (!citasFiltradas.Any())
+            {
+                <p class="empty">No hay citas en este filtro.</p>
+            }
+            else
+            {
+                var hoy = DateTime.Today;
+                foreach (var grupo in citasFiltradas)
+                {
+                    var fechaGrupo = DateTime.Parse(grupo.Key);
+                    var esHoy = fechaGrupo.Date == hoy;
+                    var esManana = fechaGrupo.Date == hoy.AddDays(1);
+                    var esAyer = fechaGrupo.Date == hoy.AddDays(-1);
+                    var titulo = esHoy ? "Hoy" : esManana ? "Mañana" : esAyer ? "Ayer" : fechaGrupo.ToString("dddd, d 'de' MMMM");
+
+                    <div class="dia-grupo">
+                        <div class="dia-header">@titulo</div>
+                        @foreach (var cita in grupo)
+                        {
+                            <div class="cita-item">
+                                <div class="cita-info">
+                                    <span class="cita-especialidad">@cita.especialidad</span>
+                                    <span class="cita-medico">Dr/a. @cita.nombre @cita.apellido</span>
+                                    <span class="cita-fecha">📅 @(string.IsNullOrEmpty(cita.fecha) ? "" : DateTime.Parse(cita.fecha).ToString("hh:mm tt"))</span>
+                                </div>
+                                <div class="cita-actions">
+                                    <span class="badge @(cita.estado == "agendada" ? "badge-agendada" : cita.estado == "cancelada" ? "badge-cancelada" : "badge-reprogramada")">@cita.estado</span>
+                                    @if (cita.estado == "agendada" || cita.estado == "reprogramada")
+                                    {
+                                        <button class="btn-sm btn-rep" @onclick="() => AbrirReprogramar(cita)">Reprogramar</button>
+                                        <button class="btn-sm btn-can" @onclick="() => CancelarCita(cita.id_cita)">Cancelar</button>
+                                    }
+                                    else if (cita.estado == "atendida")
+                                    {
+                                        <button class="btn-sm btn-desc" @onclick="() => descargarHistoria(cita.id_cita)">📄 Historia clínica</button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+@if (mostrarModalAgendar)
+{
+    <div class="modal-overlay" @onclick="CerrarModalAgendar">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3 class="modal-title">Agendar Cita</h3>
+
+            <div class="modal-field">
+                <label>Especialidad</label>
+                <select @onchange="SeleccionarEspecialidad">
+                    <option value="">Seleccione...</option>
+                    @foreach (var esp in especialidades)
+                    {
+                        <option value="@esp.id_especialidad">@esp.nombre</option>
+                    }
+                </select>
+            </div>
+
+            <div class="modal-field">
+                <label>Especialista</label>
+                <select @onchange="SeleccionarEspecialista">
+                    <option value="0">Seleccione...</option>
+                    @foreach (var med in especialistas)
+                    {
+                        <option value="@med.id_especialista">@med.nombre @med.apellido</option>
+                    }
+                </select>
+            </div>
+
+            @if (idEspecialistaSeleccionado > 0)
+            {
+                <div class="modal-field">
+                    <label>Mes</label>
+                    <div class="mes-nav">
+                        <button class="btn-mes" @onclick="MesAnterior">◀</button>
+                        <span>@NombreMesAgendar(calMesAgendar) @calAnioAgendar</span>
+                        <button class="btn-mes" @onclick="MesSiguiente">▶</button>
+                    </div>
+                    <div class="cal-mini">
+                        <div class="cal-mini-row">
+                            <div class="cal-mini-dn">Do</div>
+                            <div class="cal-mini-dn">Lu</div>
+                            <div class="cal-mini-dn">Ma</div>
+                            <div class="cal-mini-dn">Mi</div>
+                            <div class="cal-mini-dn">Ju</div>
+                            <div class="cal-mini-dn">Vi</div>
+                            <div class="cal-mini-dn">Sa</div>
+                        </div>
+                        <div class="cal-mini-grid">
+                            @foreach (var offset in Enumerable.Range(0, calPrimerDia))
+                            {
+                                <div class="cal-mini-day empty"></div>
+                            }
+                            @for (int d = 1; d <= calDiasEnMes; d++)
+                            {
+                                var fechaStr = $"{calAnioAgendar:D4}-{calMesAgendar:D2}-{d:D2}";
+                                var esDisp = diasDisponiblesAgendar.Contains(fechaStr);
+                                var esSel = fechaSeleccionadaAgendar == fechaStr;
+                                <div class="cal-mini-day @(esDisp ? "disp" : "no-disp") @(esSel ? "sel" : "")"
+                                     @onclick="() => SeleccionarDiaAgendar(fechaStr)">
+                                    @d
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    @if (diasDisponiblesAgendar.Count == 0)
+                    {
+                        <div class="sin-disponibilidad">
+                            <p>No hay disponibilidad para este especialista en este mes.</p>
+                            <button class="btn-particular" @onclick="IrAPagarParticular">💳 Pagar cita particular</button>
+                        </div>
+                    }
+                </div>
+
+                @if (!string.IsNullOrEmpty(fechaSeleccionadaAgendar))
+                {
+                    <div class="modal-field">
+                        <label>@(diasDisponiblesAgendar.Contains(fechaSeleccionadaAgendar) ? $"Horas disponibles - {fechaSeleccionadaAgendar}" : $"Sin disponibilidad - {fechaSeleccionadaAgendar}")</label>
+                        <div class="horas-grid">
+                            @if (diasDisponiblesAgendar.Contains(fechaSeleccionadaAgendar))
+                            {
+                                @if (cargandoHoras)
+                                {
+                                    <span class="cargando-horas">Cargando...</span>
+                                }
+                                else if (horasDisponibles.Count == 0)
+                                {
+                                    <span class="sin-horas">No hay horas disponibles</span>
+                                }
+                                else
+                                {
+                                    @foreach (var h in horasDisponibles)
+                                    {
+                                        var esSelHora = horaSeleccionadaAgendar == h;
+                                        <button class="hora-btn @(esSelHora ? "sel" : "")" @onclick="() => SeleccionarHora(h)">@h</button>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                <div class="sin-disponibilidad">
+                                    <p>Este especialista no tiene disponibilidad en este día.</p>
+                                    <button class="btn-particular" @onclick="() => IrAPagarParticularFecha(fechaSeleccionadaAgendar)">💳 Pagar cita particular en este día</button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (!string.IsNullOrEmpty(mensajeModal))
+            {
+                <p class="modal-msg">@mensajeModal</p>
+            }
+
+            <div class="modal-actions">
+                <button class="btn-sm btn-rep" @onclick="CerrarModalAgendar">Cancelar</button>
+                <button class="btn-agendar" @onclick="AgendarCita"
+                        disabled="@string.IsNullOrEmpty(horaSeleccionadaAgendar)">Confirmar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (mostrarModalReprogramar)
+{
+    <div class="modal-overlay">
+        <div class="modal-card">
+            <h3 class="modal-title">Reprogramar Cita</h3>
+
+            <div class="modal-field">
+                <label>Nueva fecha y hora</label>
+                <input type="datetime-local" @bind="fechaReprogramar" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(mensajeModal))
+            {
+                <p class="modal-msg">@mensajeModal</p>
+            }
+
+            <div class="modal-actions">
+                <button class="btn-sm btn-rep" @onclick="() => mostrarModalReprogramar = false">Cancelar</button>
+                <button class="btn-agendar" @onclick="ReprogramarCita">Confirmar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CitaVM> citas = new();
+    private List<EspecialidadVM> especialidades = new();
+    private List<EspecialistaVM> especialistas = new();
+    private bool cargando = true;
+    private bool mostrarModalAgendar = false;
+    private bool mostrarModalReprogramar = false;
+    private int idEspecialistaSeleccionado = 0;
+    private DateTime fechaReprogramar = DateTime.Now.AddDays(1);
+    private int idCitaSeleccionada = 0;
+    private string mensajeModal = "";
+    private string filtroDias = "todas";
+    private char LetraAvatar => Session.Nombre.Length > 0 ? Session.Nombre[0] : '?';
+
+    private List<IGrouping<string, CitaVM>> CitasFiltradas
+    {
+        get
+        {
+            var ordenadas = citas.OrderByDescending(c => c.fecha);
+            IEnumerable<CitaVM> filtradas = ordenadas;
+            if (filtroDias == "hoy")
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha).Date == DateTime.Today);
+            else if (filtroDias == "semana")
+            {
+                var inicioSemana = DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek);
+                var finSemana = inicioSemana.AddDays(7);
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha) >= inicioSemana && DateTime.Parse(c.fecha) < finSemana);
+            }
+            else if (filtroDias == "mes")
+            {
+                var inicioMes = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var finMes = inicioMes.AddMonths(1);
+                filtradas = ordenadas.Where(c => !string.IsNullOrEmpty(c.fecha) && DateTime.Parse(c.fecha) >= inicioMes && DateTime.Parse(c.fecha) < finMes);
+            }
+            return filtradas.GroupBy(c =>
+            {
+                var d = DateTime.Parse(c.fecha);
+                return d.ToString("yyyy-MM-dd");
+            }).OrderByDescending(g => g.Key).ToList();
+        }
+    }
+
+    private int calMesAgendar = DateTime.Now.Month;
+    private int calAnioAgendar = DateTime.Now.Year;
+    private int calDiasEnMes;
+    private int calPrimerDia;
+    private HashSet<string> diasDisponiblesAgendar = new();
+    private string fechaSeleccionadaAgendar = "";
+    private List<string> horasDisponibles = new();
+    private string horaSeleccionadaAgendar = "";
+    private bool cargandoHoras;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado) { await RestaurarSesion(); }
+        if (!Session.EstaAutenticado) { Navigation.NavigateTo("/Login"); return; }
+        await ObtenerIdPaciente();
+        await CargarCitas();
+        await CargarEspecialidades();
+    }
+
+    private async Task RestaurarSesion()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string>("localStorage.getItem", "session");
+            if (!string.IsNullOrEmpty(json))
+            {
+                var data = System.Text.Json.JsonSerializer.Deserialize<SaludNova.Frontend.Services.SessionService>(json);
+                if (data != null && data.IdUsuario > 0)
+                {
+                    Session.IdUsuario = data.IdUsuario; Session.IdPaciente = data.IdPaciente;
+                    Session.IdEspecialista = data.IdEspecialista; Session.Nombre = data.Nombre;
+                    Session.Apellido = data.Apellido; Session.Email = data.Email;
+                    Session.IdRol = data.IdRol; Session.Token = data.Token;
+                    Http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Session.Token);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private async Task RecargarDatos()
+    {
+        await ObtenerIdPaciente();
+        await CargarCitas();
+        await CargarEspecialidades();
+    }
+
+    private async Task ObtenerIdPaciente()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<PacienteResponse>($"api/citas/paciente/usuario/{Session.IdUsuario}");
+            if (response != null && response.ok) Session.IdPaciente = response.id_paciente;
+        }
+        catch (Exception ex) { Console.WriteLine($"Error obteniendo paciente: {ex.Message}"); }
+    }
+
+    private async Task CargarCitas()
+    {
+        cargando = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<CitasResponse>($"api/citas/paciente/{Session.IdPaciente}");
+            if (response != null && response.ok) citas = response.data;
+        }
+        catch { }
+        finally { cargando = false; }
+    }
+
+    private async Task CargarEspecialidades()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<EspecialidadesResponse>("api/citas/especialidades");
+            if (response != null && response.ok) especialidades = response.data;
+        }
+        catch { }
+    }
+
+    private async Task SeleccionarEspecialidad(ChangeEventArgs e)
+    {
+        var idEsp = e.Value?.ToString();
+        if (string.IsNullOrEmpty(idEsp)) return;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<EspecialistasResponse>($"api/citas/especialistas/{idEsp}");
+            if (response != null && response.ok) especialistas = response.data;
+            StateHasChanged();
+        }
+        catch (Exception ex) { Console.WriteLine($"Error: {ex.Message}"); }
+    }
+
+    private async Task SeleccionarEspecialista(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id) && id > 0)
+        {
+            idEspecialistaSeleccionado = id;
+            fechaSeleccionadaAgendar = "";
+            horaSeleccionadaAgendar = "";
+            horasDisponibles.Clear();
+            await CargarDiasDisponibles();
+        }
+        else
+        {
+            idEspecialistaSeleccionado = 0;
+            fechaSeleccionadaAgendar = "";
+            horaSeleccionadaAgendar = "";
+            horasDisponibles.Clear();
+            diasDisponiblesAgendar.Clear();
+        }
+    }
+
+    private async Task CargarDiasDisponibles()
+    {
+        calDiasEnMes = DateTime.DaysInMonth(calAnioAgendar, calMesAgendar);
+        calPrimerDia = (int)new DateTime(calAnioAgendar, calMesAgendar, 1).DayOfWeek;
+        try
+        {
+            var http = Http;
+            var response = await
+http.GetFromJsonAsync<DiasResponse>($"api/citas/disponibilidad/dias/{idEspecialistaSeleccionado}/{calMesAgendar}/{calAnioAgendar}");
+            if (response != null && response.ok) diasDisponiblesAgendar = response.data.ToHashSet();
+        }
+        catch { }
+        StateHasChanged();
+    }
+
+    private void MesAnterior()
+    {
+        calMesAgendar--;
+        if (calMesAgendar < 1) { calMesAgendar = 12; calAnioAgendar--; }
+        fechaSeleccionadaAgendar = "";
+        horaSeleccionadaAgendar = "";
+        horasDisponibles.Clear();
+        _ = CargarDiasDisponibles();
+    }
+
+    private void MesSiguiente()
+    {
+        calMesAgendar++;
+        if (calMesAgendar > 12) { calMesAgendar = 1; calAnioAgendar++; }
+        fechaSeleccionadaAgendar = "";
+        horaSeleccionadaAgendar = "";
+        horasDisponibles.Clear();
+        _ = CargarDiasDisponibles();
+    }
+
+    private string NombreMesAgendar(int m) => new DateTime(2000, m, 1).ToString("MMMM", new
+System.Globalization.CultureInfo("es-ES"));
+
+    private async Task SeleccionarDiaAgendar(string fecha)
+    {
+        fechaSeleccionadaAgendar = fecha;
+        horaSeleccionadaAgendar = "";
+        if (diasDisponiblesAgendar.Contains(fecha))
+        {
+            await CargarHorasDisponibles(fecha);
+        }
+    }
+
+    private async Task CargarHorasDisponibles(string fecha)
+    {
+        cargandoHoras = true;
+        horasDisponibles.Clear();
+        try
+        {
+            var http = Http;
+            var response = await
+http.GetFromJsonAsync<HorasResponse>($"api/citas/disponibilidad/horarios/{idEspecialistaSeleccionado}/{fecha}");
+            if (response != null && response.ok) horasDisponibles = response.data;
+        }
+        catch { }
+        finally { cargandoHoras = false; }
+        StateHasChanged();
+    }
+
+    private void SeleccionarHora(string hora)
+    {
+        horaSeleccionadaAgendar = hora;
+    }
+
+    private async Task AgendarCita()
+    {
+        mensajeModal = "";
+        if (idEspecialistaSeleccionado == 0) { mensajeModal = "Selecciona un especialista."; return; }
+        if (string.IsNullOrEmpty(fechaSeleccionadaAgendar)) { mensajeModal = "Selecciona un día disponible."; return; }
+        if (string.IsNullOrEmpty(horaSeleccionadaAgendar)) { mensajeModal = "Selecciona una hora."; return; }
+
+        try
+        {
+            var fechaStr = $"{fechaSeleccionadaAgendar} {horaSeleccionadaAgendar}:00";
+            var http = Http;
+            var payload = new { id_paciente = Session.IdPaciente, id_especialista = idEspecialistaSeleccionado, fecha = fechaStr };
+            var response = await http.PostAsJsonAsync("api/citas/agendar", payload);
+            if (response.IsSuccessStatusCode)
+            {
+                mostrarModalAgendar = false;
+                await CargarCitas();
+                fechaSeleccionadaAgendar = "";
+                horaSeleccionadaAgendar = "";
+                await CargarDiasDisponibles();
+            }
+            else { mensajeModal = "Error al agendar. Intenta de nuevo."; }
+        }
+        catch { mensajeModal = "Error de conexión."; }
+    }
+
+    private void CerrarModalAgendar()
+    {
+        mostrarModalAgendar = false;
+        idEspecialistaSeleccionado = 0;
+        fechaSeleccionadaAgendar = "";
+        horaSeleccionadaAgendar = "";
+        horasDisponibles.Clear();
+        diasDisponiblesAgendar.Clear();
+        especialistas.Clear();
+    }
+
+    private void AbrirReprogramar(CitaVM cita)
+    {
+        idCitaSeleccionada = cita.id_cita;
+        fechaReprogramar = DateTime.Parse(cita.fecha);
+        mostrarModalReprogramar = true;
+    }
+
+    private async Task ReprogramarCita()
+    {
+        mensajeModal = "";
+        try
+        {
+            var http = Http;
+            var payload = new { fecha = fechaReprogramar.ToString("yyyy-MM-dd HH:mm:ss") };
+            var response = await http.PutAsJsonAsync($"api/citas/reprogramar/{idCitaSeleccionada}", payload);
+            if (response.IsSuccessStatusCode)
+            {
+                mostrarModalReprogramar = false;
+                await CargarCitas();
+            }
+            else { mensajeModal = "Error al reprogramar."; }
+        }
+        catch { mensajeModal = "Error de conexión."; }
+    }
+
+    private async Task CancelarCita(int idCita)
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.PutAsJsonAsync($"api/citas/cancelar/{idCita}", new { });
+            if (response.IsSuccessStatusCode) await CargarCitas();
+        }
+        catch { }
+    }
+
+    private async Task descargarHistoria(int idCita)
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetAsync($"api/citas/historia/pdf/{idCita}");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var base64 = Convert.ToBase64String(bytes);
+
+                await JS.InvokeVoidAsync(
+                    "downloadPdf",
+                    $"historia_clinica_{idCita}.pdf",
+                    base64
+                );
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error imprimiendo: {ex.Message}");
+        }
+    }
+
+    private void IrAPagarParticular()
+    {
+        mostrarModalAgendar = false;
+        Navigation.NavigateTo("/PasarelaPago");
+    }
+
+    private void IrAPagarParticularFecha(string fecha)
+    {
+        mostrarModalAgendar = false;
+        Navigation.NavigateTo("/PasarelaPago");
+    }
+
+    private void IrAHistorial() { Navigation.NavigateTo("/HistorialPaciente"); }
+
+    private void IrAPagos() { Navigation.NavigateTo("/Pagos"); }
+
+    private void CerrarSesion()
+    {
+        Session.CerrarSesion();
+        Navigation.NavigateTo("/Login");
+    }
+
+    private class CitaVM
+    {
+        public int id_cita { get; set; }
+        public string fecha { get; set; } = "";
+        public string estado
+        {
+            get;
+            set;
+        } = ""; public string nombre { get; set; } = ""; public string apellido { get; set; } = ""; public string
+            especialidad
+        { get; set; } = "";
+    }
+    private class EspecialidadVM { public int id_especialidad { get; set; } public string nombre { get; set; } = ""; }
+    private class EspecialistaVM
+    {
+        public int id_especialista { get; set; }
+        public string nombre { get; set; } = ""; public
+string apellido
+        { get; set; } = "";
+    }
+    private class PacienteResponse { public bool ok { get; set; } public int id_paciente { get; set; } }
+    private class CitasResponse { public bool ok { get; set; } public List<CitaVM> data { get; set; } = new(); }
+    private class EspecialidadesResponse
+    {
+        public bool ok { get; set; }
+        public List<EspecialidadVM> data { get; set; } =
+new();
+    }
+    private class EspecialistasResponse
+    {
+        public bool ok { get; set; }
+        public List<EspecialistaVM> data { get; set; } =
+new();
+    }
+    private class DiasResponse { public bool ok { get; set; } public List<string> data { get; set; } = new(); }
+    private class HorasResponse { public bool ok { get; set; } public List<string> data { get; set; } = new(); }
+}

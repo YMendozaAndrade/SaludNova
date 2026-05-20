@@ -1,0 +1,191 @@
+@page "/AdminPagos"
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<div class="pagos-container">
+    <h3 class="section-title">Ingresos por Pagos Particulares</h3>
+
+    @if (cargando)
+    {
+        <p class="empty-state">Cargando...</p>
+    }
+    else
+    {
+        <div class="total-banner">
+            <span>Total Ingresos Aprobados</span>
+            <div class="total-amount">@totalIngresos <span class="currency">COP</span></div>
+        </div>
+
+        @if (!pagos.Any())
+        {
+            <p class="empty-state">No hay pagos registrados aun.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Fecha</th>
+                        <th>Concepto</th>
+                        <th>Monto</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in pagos)
+                    {
+                        <tr>
+                            <td>#@p.id_pago</td>
+                            <td>@FormatearFecha(p.fecha_creacion)</td>
+                            <td>@(p.concepto == "cita_particular" ? "Cita particular" : "Consulta sin EPS")</td>
+                            <td>@("$" + (p.monto_cents / 100).ToString("N0"))</td>
+                            <td>
+                                <span class="badge @(p.estado == "aprobada" ? "badge-agendada" : p.estado == "pendiente" ? "badge-pendiente" : "badge-cancelada")">
+                                    @(p.estado == "aprobada" ? "Aprobado" : p.estado == "pendiente" ? "Pendiente" : p.estado)
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <div class="report-actions">
+            <button class="btn-primary" @onclick="DescargarPDF">Descargar Reporte PDF</button>
+            <button class="btn-secondary" @onclick="AlternarFormCorreo">Enviar por Correo</button>
+        </div>
+
+        @if (mostrarFormCorreo)
+        {
+            <div class="modal-overlay" @onclick="() => mostrarFormCorreo = false">
+                <div class="modal-card" @onclick:stopPropagation>
+                    <div class="modal-title">Enviar reporte por correo</div>
+                    <div class="field-group">
+                        <label>Correo del destinatario</label>
+                        <input type="email" placeholder="admin@ejemplo.com" @bind="correoDestinatario" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(mensajeCorreo))
+                    {
+                        <div class="mensaje @(esExito ? "exito" : "error")">@mensajeCorreo</div>
+                    }
+                    <div class="modal-actions">
+                        <button class="btn-secondary" @onclick="CancelarCorreo">Cancelar</button>
+                        <button class="btn-primary" @onclick="EnviarCorreo" disabled="@enviandoCorreo">
+                            @(enviandoCorreo ? "Enviando..." : "Enviar")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private bool cargando = true;
+    private string totalIngresos = "$0";
+    private List<PagoVM> pagos = new();
+    private bool mostrarFormCorreo;
+    private bool enviandoCorreo;
+    private string correoDestinatario = "";
+    private string mensajeCorreo = "";
+    private bool esExito;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarPagos();
+    }
+
+    private string FormatearFecha(string fecha)
+    {
+        if (string.IsNullOrEmpty(fecha)) return "";
+        if (DateTime.TryParse(fecha, out var dt))
+            return dt.ToString("dd/MM/yyyy hh:mm tt");
+        return fecha;
+    }
+
+    private async Task CargarPagos()
+    {
+        cargando = true;
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<PagosResponse>("api/admin/reporte/pagos");
+            if (response != null && response.ok)
+            {
+                pagos = response.data;
+                totalIngresos = "$" + pagos.Where(p => p.estado == "aprobada").Sum(p => p.monto_cents / 100m).ToString("N0");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("Error cargando pagos: " + ex.Message); }
+        finally { cargando = false; }
+    }
+
+    private async Task DescargarPDF()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetAsync("api/admin/reporte/pagos/pdf");
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            var base64 = Convert.ToBase64String(bytes);
+            await JS.InvokeVoidAsync("downloadPdf", "reporte_pagos_saludnova.pdf", base64);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error descargando PDF: " + ex.Message);
+        }
+    }
+
+    private void AlternarFormCorreo()
+    {
+        mostrarFormCorreo = !mostrarFormCorreo;
+        mensajeCorreo = "";
+        esExito = false;
+        enviandoCorreo = false;
+        if (!mostrarFormCorreo) { correoDestinatario = ""; }
+    }
+
+    private void CancelarCorreo()
+    {
+        mostrarFormCorreo = false;
+        correoDestinatario = "";
+        mensajeCorreo = "";
+    }
+
+    private async Task EnviarCorreo()
+    {
+        if (string.IsNullOrEmpty(correoDestinatario)) return;
+
+        enviandoCorreo = true;
+        mensajeCorreo = "";
+        try
+        {
+            var http = Http;
+            var payload = new { correo = correoDestinatario };
+            var response = await http.PostAsJsonAsync("api/admin/reporte/enviar", payload);
+            var result = await response.Content.ReadFromJsonAsync<CorreoResponse>();
+            if (result != null && result.ok)
+            {
+                mensajeCorreo = result.mensaje;
+                esExito = true;
+            }
+            else
+            {
+                mensajeCorreo = result?.mensaje ?? "Error al enviar";
+                esExito = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeCorreo = "Error: " + ex.Message;
+            esExito = false;
+        }
+        finally { enviandoCorreo = false; }
+    }
+
+    private class PagoVM { public int id_pago { get; set; } public int monto_cents { get; set; } public string concepto { get; set; } = ""; public string estado { get; set; } = ""; public string fecha_creacion { get; set; } = ""; }
+    private class PagosResponse { public bool ok { get; set; } public List<PagoVM> data { get; set; } = new(); }
+    private class CorreoResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; }
+}

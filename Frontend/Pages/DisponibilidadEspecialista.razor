@@ -1,0 +1,218 @@
+@page "/DisponibilidadEspecialista"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">Dr/a. @Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Especialista</div>
+            </div>
+            <button class="btn-back" @onclick="VolverPanel">← Volver</button>
+        </div>
+    </div>
+
+    <div class="disp-container">
+        <h3 class="section-title">Gestionar Disponibilidad Mensual</h3>
+
+        <div class="controls-row">
+            <div class="field-group">
+                <label>Mes</label>
+                <select @bind="mesSeleccionado">
+                    @for (int i = 1; i <= 12; i++) { <option value="@i">@NombreMes(i)</option> }
+                </select>
+            </div>
+            <div class="field-group">
+                <label>Año</label>
+                <select @bind="anioSeleccionado">
+                    <option value="2026">2026</option>
+                    <option value="2025">2025</option>
+                </select>
+            </div>
+            <div class="field-group">
+                <label>Duracion consulta (min)</label>
+                <input type="number" value="@duracionConsulta" @onchange="CambiarDuracion" min="15" max="120" step="5" />
+            </div>
+        </div>
+
+        @if (guardando)
+        {
+            <p class="empty-state">Guardando...</p>
+        }
+        else
+        {
+            <div class="calendario">
+                <div class="cal-header">
+                    <div class="cal-day-name">Dom</div>
+                    <div class="cal-day-name">Lun</div>
+                    <div class="cal-day-name">Mar</div>
+                    <div class="cal-day-name">Mie</div>
+                    <div class="cal-day-name">Jue</div>
+                    <div class="cal-day-name">Vie</div>
+                    <div class="cal-day-name">Sab</div>
+                </div>
+                <div class="cal-grid">
+                    @foreach (var offset in Enumerable.Range(0, primerDiaSemana))
+                    {
+                        <div class="cal-day empty"></div>
+                    }
+                    @for (int dia = 1; dia <= diasEnMes; dia++)
+                    {
+                        var fechaStr = $"{anioSeleccionado:D4}-{mesSeleccionado:D2}-{dia:D2}";
+                        diasMap.TryGetValue(fechaStr, out var val);
+                        var esDisponible = diasDisponibles.Contains(fechaStr);
+                        var fechaDia = new DateTime(anioSeleccionado, mesSeleccionado, dia);
+                        var esPasado = fechaDia < fechaHoy;
+                      <div class="cal-day @(esPasado ? "pasado" : esDisponible ? "disponible" : "")"
+                              @onclick="@(() => { if (!esPasado) SeleccionarDia(fechaStr, dia); })"
+                             title="@(esPasado ? "Fecha pasada" : "")">
+                            <span class="cal-num">@dia</span>
+                            @if (esDisponible && val != null && !esPasado)
+                            {
+                                <span class="cal-hours">@val.hora_inicio.Substring(0,5) - @val.hora_fin.Substring(0,5)</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(diaSeleccionado))
+            {
+                <div class="dia-editor">
+                    <h4>Configurar @diaSeleccionado</h4>
+                    <div class="time-row">
+                        <div class="field-group">
+                            <label>Hora inicio</label>
+                            <input type="time" value="@horaInicio" @onchange="e => horaInicio = e.Value?.ToString() ?? horaInicio" />
+                        </div>
+                        <div class="field-group">
+                            <label>Hora fin</label>
+                            <input type="time" value="@horaFin" @onchange="e => horaFin = e.Value?.ToString() ?? horaFin" />
+                        </div>
+                    </div>
+                    <div class="editor-actions">
+                        <button class="btn-save" @onclick="GuardarDia">Guardar</button>
+                        <button class="btn-delete" @onclick="EliminarDia">Quitar</button>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private DateTime fechaHoy = DateTime.Today;
+    private int _mesSeleccionado = DateTime.Now.Month;
+    private int mesSeleccionado
+    {
+        get => _mesSeleccionado;
+        set { if (_mesSeleccionado != value) { _mesSeleccionado = value; diaSeleccionado = ""; _ = CargarDisponibilidad(); } }
+    }
+    private int _anioSeleccionado = DateTime.Now.Year;
+    private int anioSeleccionado
+    {
+        get => _anioSeleccionado;
+        set { if (_anioSeleccionado != value) { _anioSeleccionado = value; diaSeleccionado = ""; _ = CargarDisponibilidad(); } }
+    }
+    private int duracionConsulta = 30;
+    private int diasEnMes;
+    private int primerDiaSemana;
+    private HashSet<string> diasDisponibles = new();
+    private Dictionary<string, DispItem> diasMap = new();
+    private string diaSeleccionado = "";
+    private string horaInicio = "08:00";
+    private string horaFin = "17:00";
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado) { Navigation.NavigateTo("/Login"); return; }
+        await CargarDisponibilidad();
+        await CargarDuracion();
+    }
+
+    private string NombreMes(int m) => new DateTime(2000, m, 1).ToString("MMMM", new System.Globalization.CultureInfo("es-ES"));
+
+    private async Task CargarDisponibilidad()
+    {
+        try { diasEnMes = DateTime.DaysInMonth(anioSeleccionado, mesSeleccionado); primerDiaSemana = (int)new DateTime(anioSeleccionado, mesSeleccionado, 1).DayOfWeek; } catch { }
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<DispResponse>($"api/admin/especialista/disponibilidad/{Session.IdEspecialista}/{mesSeleccionado}/{anioSeleccionado}");
+            if (response != null && response.ok)
+            {
+                diasDisponibles.Clear(); diasMap.Clear();
+                foreach (var d in response.data) { diasDisponibles.Add(d.fecha); diasMap[d.fecha] = d; }
+            }
+        }
+        catch { }
+    }
+
+    private async Task CargarDuracion()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetFromJsonAsync<DuracionResponse>($"api/admin/especialista/duracion/{Session.IdEspecialista}");
+            if (response != null && response.ok) duracionConsulta = response.duracion_minutos;
+        }
+        catch { }
+    }
+
+    private void CambiarMes() { _ = CargarDisponibilidad(); }
+
+    private void SeleccionarDia(string fecha, int dia)
+    {
+        diaSeleccionado = fecha;
+        if (diasMap.TryGetValue(fecha, out var val)) { horaInicio = val.hora_inicio.Substring(0, 5); horaFin = val.hora_fin.Substring(0, 5); } else { horaInicio = "08:00"; horaFin = "17:00"; }
+    }
+
+    private async Task GuardarDia()
+    {
+        if (!string.IsNullOrEmpty(diaSeleccionado) && DateTime.Parse(diaSeleccionado) < fechaHoy) return;
+        guardando = true;
+        try
+        {
+            var http = Http;
+            await http.PostAsJsonAsync("api/admin/especialista/disponibilidad", new { id_especialista = Session.IdEspecialista, fecha = diaSeleccionado, hora_inicio = horaInicio + ":00", hora_fin = horaFin + ":00" });
+            await CargarDisponibilidad();
+        }
+        catch { }
+        finally { guardando = false; }
+    }
+
+    private async Task EliminarDia()
+    {
+        guardando = true;
+        try
+        {
+            var http = Http;
+            await http.PostAsJsonAsync("api/admin/especialista/disponibilidad", new { id_especialista = Session.IdEspecialista, fecha = diaSeleccionado, hora_inicio = "00:00:00", hora_fin = "00:00:00" });
+            await CargarDisponibilidad();
+            diaSeleccionado = "";
+        }
+        catch { }
+        finally { guardando = false; }
+    }
+
+    private async Task CambiarDuracion(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var dur))
+        {
+            duracionConsulta = dur;
+            var http = Http;
+            await http.PostAsJsonAsync("api/admin/especialista/duracion", new { id_especialista = Session.IdEspecialista, duracion_minutos = dur });
+        }
+    }
+
+    private void VolverPanel() => Navigation.NavigateTo("/Principal_especialista");
+
+    private class DispItem { public string fecha { get; set; } = ""; public string hora_inicio { get; set; } = ""; public string hora_fin { get; set; } = ""; }
+    private class DispResponse { public bool ok { get; set; } public List<DispItem> data { get; set; } = new(); }
+    private class DuracionResponse { public bool ok { get; set; } public int duracion_minutos { get; set; } }
+}

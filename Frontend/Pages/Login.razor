@@ -1,0 +1,171 @@
+@page "/Login"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject IJSRuntime JS
+@inject SaludNova.Frontend.Services.SessionService Session
+
+<PageTitle>Login - SaludNova</PageTitle>
+
+<div class="ln-page">
+    <div class="ln-card">
+        <div class="ln-logo">⚕</div>
+        <h1 class="ln-title">Salud<span>Nova</span></h1>
+        <p class="ln-subtitle">Inicia sesión para continuar</p>
+
+        <EditForm Model="@loginModel" OnValidSubmit="ProcesarLogin">
+            <DataAnnotationsValidator />
+
+            <div class="ln-field">
+                <span class="ln-field-label">Correo electrónico</span>
+                <InputText class="login-field" type="email" @bind-Value="loginModel.Email" placeholder="correo@ejemplo.com" />
+                <ValidationMessage For="@(() => loginModel.Email)" />
+            </div>
+
+            <div class="ln-field">
+                <span class="ln-field-label">Contraseña</span>
+                <div class="ln-password-wrap">
+                    <InputText class="login-field" type="@passwordInputType" @bind-Value="loginModel.Password" placeholder="••••••••••••" />
+                    <button type="button" class="ln-eye" @onclick="TogglePassword" title="@(mostrarPassword ? "Ocultar" : "Mostrar") contraseña">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            @if (mostrarPassword)
+                            {
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                <line x1="1" y1="1" x2="23" y2="23" />
+                                <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                            }
+                            else
+                            {
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            }
+                        </svg>
+                    </button>
+                </div>
+                <ValidationMessage For="@(() => loginModel.Password)" />
+            </div>
+
+            <div class="ln-forgot">
+                <a href="/RecuperarPassword">¿Olvidaste tu contraseña?</a>
+            </div>
+
+            @if (!string.IsNullOrEmpty(mensajeError))
+            {
+                <div class="ln-error">@mensajeError</div>
+            }
+
+            <button type="submit" class="ln-btn-primary" disabled="@cargando">
+                @(cargando ? "Ingresando..." : "Entrar")
+            </button>
+        </EditForm>
+
+        <div class="ln-divider">
+            <hr /><span>o</span><hr />
+        </div>
+
+        <button type="button" class="ln-btn-secondary" @onclick="IrARegister">
+            Crear una cuenta
+        </button>
+
+        <p class="ln-footer">© 2026 SaludNova · Todos los derechos reservados</p>
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new LoginModel();
+    private bool cargando = false;
+    private string mensajeError = "";
+    private bool mostrarPassword = false;
+    private string passwordInputType => mostrarPassword ? "text" : "password";
+
+    private void TogglePassword()
+    {
+        mostrarPassword = !mostrarPassword;
+    }
+
+    private void IrARegister()
+    {
+        Navigation.NavigateTo("/Register");
+    }
+
+    private async Task ProcesarLogin()
+    {
+        cargando = true;
+        mensajeError = "";
+        try
+        {
+            var payload = new { email = loginModel.Email, password = loginModel.Password };
+            var response = await Http.PostAsJsonAsync("api/usuarios/login", payload);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var resultado = await response.Content.ReadFromJsonAsync<LoginResponse>();
+                if (resultado != null && resultado.ok)
+                {
+                    Session.IdUsuario = resultado.usuario.id;
+                    Session.Nombre = resultado.usuario.nombre;
+                    Session.Apellido = resultado.usuario.apellido;
+                    Session.Email = resultado.usuario.email;
+                    Session.IdRol = resultado.usuario.id_rol;
+                    Session.Token = resultado.token ?? "";
+                    Http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Session.Token);
+
+                    try { await JS.InvokeVoidAsync("localStorage.setItem", "session", System.Text.Json.JsonSerializer.Serialize(Session)); } catch { }
+
+                    switch (resultado.usuario.id_rol) {
+                        case 1: Navigation.NavigateTo("/Principal_paciente"); break;
+                        case 2: Navigation.NavigateTo("/Principal_admin"); break;
+                        case 3: Navigation.NavigateTo("/Principal_especialista"); break;
+                        case 4: Navigation.NavigateTo("/Principal_secretaria"); break;
+                    }
+                }
+            }
+            else
+            {
+                var errorBody = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                mensajeError = errorBody?.mensaje ?? "Error del servidor. Intenta de nuevo.";
+            }
+        }
+        catch (Exception ex)
+        {
+            mensajeError = $"Error de conexión: {ex.Message}";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private class LoginResponse
+    {
+        public bool ok { get; set; }
+        public string? token { get; set; }
+        public UsuarioResponse usuario { get; set; } = new();
+    }
+
+    private class UsuarioResponse
+    {
+        public int id { get; set; }
+        public string email { get; set; } = "";
+        public string nombre { get; set; } = "";
+        public string apellido { get; set; } = "";
+        public int id_rol { get; set; }
+    }
+
+    private class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "El correo es obligatorio")]
+        [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "Correo inválido")]
+        public string Email { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "La contraseña es obligatoria")]
+        public string Password { get; set; } = "";
+    }
+
+    private class ErrorResponse
+    {
+        public bool ok { get; set; }
+        public string mensaje { get; set; } = "";
+    }
+}

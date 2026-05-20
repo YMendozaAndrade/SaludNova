@@ -1,0 +1,766 @@
+@page "/PasarelaPago"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject SaludNova.Frontend.Services.SessionService Session
+
+<PageTitle>Pasarela de Pago - SaludNova</PageTitle>
+
+<div class="pp">
+    <div class="navbar">
+        <div class="navbar-brand">Salud<span>Nova</span></div>
+        <div class="navbar-user">
+            <div class="user-info">
+                <div class="user-name">@Session.Nombre @Session.Apellido</div>
+                <div class="user-role">Paciente</div>
+            </div>
+            <div class="avatar">@LetraAvatar</div>
+            <button class="btn-volver-inicio" @onclick="VolverInicio">🏠 Volver al inicio</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="welcome">
+            <h2>Pago de cita particular 🔒</h2>
+            <p>Selecciona la especialidad y el médico para tu consulta</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="error-container">
+                <div class="error-icon">❌</div>
+                <h3>Error</h3>
+                <p>@error</p>
+                <button class="btn-secondary" @onclick="Volver">Volver</button>
+            </div>
+        }
+        else if (pasoFinalizado)
+        {
+            <div class="pago-confirm-container">
+                <div class="pago-resumen exito">
+                    <div class="exito-icon">✅</div>
+                    <h3>¡Todo listo!</h3>
+                    <p>Tu pago por <strong>@especialidadSeleccionada</strong> con <strong>@medicoSeleccionado</strong> ha sido procesado y tu cita ha sido agendada.</p>
+                    <div class="detalle-row">
+                        <span>Referencia pago:</span>
+                        <span class="ref-num">@referencia</span>
+                    </div>
+                    <div class="detalle-row">
+                        <span>Total pagado:</span>
+                        <span class="monto-pagado">@($"{montoTotal:N0} COP")</span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(fechaCitaFormateada))
+                    {
+                        <div class="factura-divider"></div>
+                        <div class="detalle-row">
+                            <span>Fecha de cita:</span>
+                            <span style="color:#6faeff;font-weight:600">@fechaCitaFormateada</span>
+                        </div>
+                    }
+                    <button class="btn-continuar" @onclick="VolverInicio">Ir al inicio</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="pasos-indicator">
+                <div class="paso @(paso >= 1 ? "activo" : "") @(paso > 1 ? "completado" : "")">
+                    <span class="paso-num">1</span>
+                    <span class="paso-label">Especialidad</span>
+                </div>
+                <div class="paso-linea @(paso > 1 ? "activa" : "")"></div>
+                <div class="paso @(paso >= 2 ? "activo" : "") @(paso > 2 ? "completado" : "")">
+                    <span class="paso-num">2</span>
+                    <span class="paso-label">Médico</span>
+                </div>
+                <div class="paso-linea @(paso > 2 ? "activa" : "")"></div>
+                <div class="paso @(paso >= 3 ? "activo" : "") @(paso > 3 ? "completado" : "")">
+                    <span class="paso-num">3</span>
+                    <span class="paso-label">Factura</span>
+                </div>
+                <div class="paso-linea @(paso > 3 ? "activa" : "")"></div>
+                <div class="paso @(paso >= 4 ? "activo" : "") @(paso > 4 ? "completado" : "")">
+                    <span class="paso-num">4</span>
+                    <span class="paso-label">Pago</span>
+                </div>
+                <div class="paso-linea @(paso > 4 ? "activa" : "")"></div>
+                <div class="paso @(paso >= 5 ? "activo" : "")">
+                    <span class="paso-num">5</span>
+                    <span class="paso-label">Agendar</span>
+                </div>
+            </div>
+
+            @if (paso == 1)
+            {
+                <div class="step-content">
+                    <h3 class="step-title">Elige una especialidad</h3>
+                    <div class="esp-grid">
+                        @foreach (var esp in especialidades)
+                        {
+                            <div class="esp-card @(esp.id_especialidad == idEspecialidadSel ? "seleccionada" : "")"
+                                 @onclick="() => SeleccionarEspecialidad(esp)">
+                                <div class="esp-nombre">@esp.nombre</div>
+                                <div class="esp-precio">@($"{esp.precio:N0} COP")</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="step-actions">
+                        <button class="btn-secondary" @onclick="Volver">Cancelar</button>
+                        <button class="btn-continuar" disabled="@(idEspecialidadSel <= 0)" @onclick="AvanzarPaso">Continuar</button>
+                    </div>
+                </div>
+            }
+
+            @if (paso == 2)
+            {
+                <div class="step-content">
+                    <h3 class="step-title">Elige un médico para @especialidadSeleccionada</h3>
+                    <div class="med-grid">
+                        @foreach (var med in medicos)
+                        {
+                            <div class="med-card @(med.id_especialista == idEspecialistaSel ? "seleccionada" : "")"
+                                 @onclick="() => SeleccionarMedico(med)">
+                                <div class="med-avatar">@med.nombre[0]@med.apellido[0]</div>
+                                <div class="med-info">
+                                    <div class="med-nombre">@med.nombre @med.apellido</div>
+                                    <div class="med-registro">Reg: @med.registro_medico</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="step-actions">
+                        <button class="btn-secondary" @onclick="RetrocederPaso">Atrás</button>
+                        <button class="btn-continuar" disabled="@(idEspecialistaSel <= 0)" @onclick="AvanzarPaso">Continuar</button>
+                    </div>
+                </div>
+            }
+
+            @if (paso == 3)
+            {
+                <div class="step-content">
+                    <h3 class="step-title">Previsualización de factura</h3>
+                    <div class="factura">
+                        <div class="factura-header">
+                            <div class="factura-logo">⚕ SaludNova</div>
+                            <div class="factura-titulo">FACTURA DE SERVICIO</div>
+                            <div class="factura-num">No. @referencia</div>
+                        </div>
+                        <div class="factura-cuerpo">
+                            <div class="factura-fila">
+                                <span class="factura-label">Fecha:</span>
+                                <span>@DateTime.Now.ToString("dd/MM/yyyy hh:mm tt")</span>
+                            </div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Paciente:</span>
+                                <span>@Session.Nombre @Session.Apellido</span>
+                            </div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Email:</span>
+                                <span>@Session.Email</span>
+                            </div>
+                            <div class="factura-divider"></div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Especialidad:</span>
+                                <span>@especialidadSeleccionada</span>
+                            </div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Médico:</span>
+                                <span>@medicoSeleccionado</span>
+                            </div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Registro médico:</span>
+                                <span>@registroMedicoSel</span>
+                            </div>
+                            <div class="factura-divider"></div>
+                            <div class="factura-fila">
+                                <span class="factura-label">Valor consulta:</span>
+                                <span>@($"{precioBase:N0} COP")</span>
+                            </div>
+                            <div class="factura-fila">
+                                <span class="factura-label">IVA (19%):</span>
+                                <span>@($"{iva:N0} COP")</span>
+                            </div>
+                            <div class="factura-fila total">
+                                <span class="factura-label">TOTAL A PAGAR:</span>
+                                <span class="factura-total-valor">@($"{montoTotal:N0} COP")</span>
+                            </div>
+                        </div>
+                        <div class="factura-footer">
+                            <p>Forma de pago: Transferencia electrónica</p>
+                            <p>SaludNova S.A.S · NIT 901.123.456-7</p>
+                        </div>
+                    </div>
+                    <div class="step-actions">
+                        <button class="btn-secondary" @onclick="RetrocederPaso">Atrás</button>
+                        <button class="btn-continuar" @onclick="AvanzarPaso">Ir a pagar</button>
+                    </div>
+                </div>
+            }
+
+            @if (paso == 4)
+            {
+                <div class="step-content">
+                    <h3 class="step-title">Selecciona método de pago</h3>
+                    <div class="metodo-grid-principal">
+                        <div class="metodo-card-met @(metodoActivo == "pse" ? "activo" : "")" @onclick="SeleccionarPSE">
+                            <div class="metodo-icono">🏦</div>
+                            <div class="metodo-nombre">PSE</div>
+                        </div>
+                        <div class="metodo-card-met @(metodoActivo == "nequi" ? "activo" : "")" @onclick="SeleccionarNequi">
+                            <div class="metodo-icono">📱</div>
+                            <div class="metodo-nombre">Nequi</div>
+                        </div>
+                        <div class="metodo-card-met @(metodoActivo == "bancolombia" ? "activo" : "")" @onclick="SeleccionarBancolombia">
+                            <div class="metodo-icono">🏪</div>
+                            <div class="metodo-nombre">Bancolombia</div>
+                        </div>
+                    </div>
+
+                    @if (metodoActivo == "pse")
+                    {
+                        <div class="metodo-form">
+                            <h4>Pago PSE</h4>
+                            <div class="form-field">
+                                <label>Banco</label>
+                                <select @bind="formBanco">
+                                    <option value="">Seleccione su banco...</option>
+                                    <option value="Bancolombia">Bancolombia</option>
+                                    <option value="Banco de Bogotá">Banco de Bogotá</option>
+                                    <option value="Davivienda">Davivienda</option>
+                                    <option value="Banco Popular">Banco Popular</option>
+                                    <option value="Colpatria">Colpatria</option>
+                                    <option value="BBVA">BBVA</option>
+                                    <option value="Banco de Occidente">Banco de Occidente</option>
+                                    <option value="Banco Agrario">Banco Agrario</option>
+                                    <option value="Itaú">Itaú</option>
+                                    <option value="Banco AV Villas">Banco AV Villas</option>
+                                    <option value="Banco Caja Social">Banco Caja Social</option>
+                                    <option value="Banco Falabella">Banco Falabella</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Tipo de cuenta</label>
+                                <select @bind="formTipoCuenta">
+                                    <option value="">Seleccione...</option>
+                                    <option value="ahorros">Ahorros</option>
+                                    <option value="corriente">Corriente</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Tipo de documento</label>
+                                <select @bind="formTipoDoc">
+                                    <option value="CC">Cédula de Ciudadanía</option>
+                                    <option value="CE">Cédula de Extranjería</option>
+                                    <option value="NIT">NIT</option>
+                                    <option value="TI">Tarjeta de Identidad</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Número de documento</label>
+                                <input @bind="formNumDoc" placeholder="Ingrese su número de documento" />
+                            </div>
+                            <div class="factura-mini">
+                                <div class="factura-fila"><span>Valor:</span><span>@($"{montoTotal:N0} COP")</span></div>
+                                <div class="factura-fila"><span>Banco:</span><span>@(string.IsNullOrEmpty(formBanco) ? "Por seleccionar" : formBanco)</span></div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (metodoActivo == "nequi")
+                    {
+                        <div class="metodo-form">
+                            <h4>Pago con Nequi</h4>
+                            <div class="form-field">
+                                <label>Número de celular</label>
+                                <input @bind="formCelular" placeholder="300 123 4567" maxlength="10" />
+                            </div>
+                            <div class="form-field">
+                                <label>Tipo de documento</label>
+                                <select @bind="formTipoDoc">
+                                    <option value="CC">Cédula de Ciudadanía</option>
+                                    <option value="CE">Cédula de Extranjería</option>
+                                    <option value="TI">Tarjeta de Identidad</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Número de documento</label>
+                                <input @bind="formNumDoc" placeholder="Ingrese su número de documento" />
+                            </div>
+                            <div class="form-field">
+                                <label>Correo electrónico Nequi</label>
+                                <input @bind="formEmailNequi" placeholder="correo@ejemplo.com" />
+                            </div>
+                            <div class="factura-mini">
+                                <div class="factura-fila"><span>Valor:</span><span>@($"{montoTotal:N0} COP")</span></div>
+                                <div class="factura-fila"><span>Celular:</span><span>@(string.IsNullOrEmpty(formCelular) ? "Por ingresar" : formCelular)</span></div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (metodoActivo == "bancolombia")
+                    {
+                        <div class="metodo-form">
+                            <h4>Pago Bancolombia</h4>
+                            <div class="form-field">
+                                <label>Tipo de cuenta</label>
+                                <select @bind="formTipoCuenta">
+                                    <option value="">Seleccione...</option>
+                                    <option value="ahorros">Ahorros</option>
+                                    <option value="corriente">Corriente</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Número de cuenta</label>
+                                <input @bind="formNumCuenta" placeholder="000-000000-00" />
+                            </div>
+                            <div class="form-field">
+                                <label>Tipo de documento</label>
+                                <select @bind="formTipoDoc">
+                                    <option value="CC">Cédula de Ciudadanía</option>
+                                    <option value="CE">Cédula de Extranjería</option>
+                                    <option value="NIT">NIT</option>
+                                    <option value="TI">Tarjeta de Identidad</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Número de documento</label>
+                                <input @bind="formNumDoc" placeholder="Ingrese su número de documento" />
+                            </div>
+                            <div class="form-field">
+                                <label>Correo electrónico</label>
+                                <input @bind="formEmailBancolombia" placeholder="correo@ejemplo.com" />
+                            </div>
+                            <div class="factura-mini">
+                                <div class="factura-fila"><span>Valor:</span><span>@($"{montoTotal:N0} COP")</span></div>
+                                <div class="factura-fila"><span>Cuenta:</span><span>@(string.IsNullOrEmpty(formNumCuenta) ? "Por ingresar" : formNumCuenta)</span></div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(metodoActivo))
+                    {
+                        <div class="step-actions" style="margin-top:24px">
+                            <button class="btn-secondary" @onclick="RetrocederPaso">Atrás</button>
+                            <button class="btn-pagar" disabled="@procesandoPago" @onclick="ProcesarPago">
+                                @(procesandoPago ? "Procesando..." : "Pagar ahora")
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (paso == 5)
+            {
+                <div class="step-content">
+                    <h3 class="step-title">Selecciona el día para tu cita</h3>
+                    <p style="text-align:center;color:rgba(255,255,255,0.4);margin-bottom:20px;font-size:13px">Se asignará un horario extra después del último turno del especialista</p>
+
+                    <div class="form-field" style="max-width:320px;margin:0 auto 20px">
+                        <label>Fecha</label>
+                        <input type="date" @bind="fechaDate" @bind:after="CalcularHorario" min="@fechaMinima" />
+                    </div>
+
+                    @if (cargandoHorarios)
+                    {
+                        <p style="text-align:center;color:rgba(255,255,255,0.4)">Calculando horario disponible...</p>
+                    }
+                    else if (!string.IsNullOrEmpty(horaCalculada) && !string.IsNullOrEmpty(fechaInput))
+                    {
+                        <div class="horario-extra-card">
+                            <div class="extra-icon">🕐</div>
+                            <div class="extra-info">
+                                <span class="extra-label">Horario asignado:</span>
+                                <span class="extra-hora">@horaCalculada</span>
+                                @if (!string.IsNullOrEmpty(despuesDe))
+                                {
+                                    <span class="extra-despues">Después del turno de @despuesDe</span>
+                                }
+                                else
+                                {
+                                    <span class="extra-despues">Primer turno disponible del día</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="factura-mini" style="margin-top:20px">
+                            <div class="factura-fila"><span>Especialidad:</span><span>@especialidadSeleccionada</span></div>
+                            <div class="factura-fila"><span>Médico:</span><span>@medicoSeleccionado</span></div>
+                            <div class="factura-fila"><span>Fecha:</span><span>@fechaInput a las @horaCalculada</span></div>
+                        </div>
+
+                        <div class="step-actions" style="margin-top:24px">
+                            <button class="btn-secondary" @onclick="RetrocederPaso">Atrás</button>
+                            <button class="btn-pagar" disabled="@agendando" @onclick="ConfirmarAgendamiento">
+                                @(agendando ? "Agendando..." : "Confirmar cita")
+                            </button>
+                        </div>
+                    }
+                    else if (!string.IsNullOrEmpty(fechaInput) && string.IsNullOrEmpty(horaCalculada) && !cargandoHorarios)
+                    {
+                        <p style="text-align:center;color:#ff6b8a;margin-top:12px">No se pudo calcular horario para esta fecha. Intenta con otra.</p>
+                        <div class="step-actions" style="margin-top:24px">
+                            <button class="btn-secondary" @onclick="RetrocederPaso">Atrás</button>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(errorHora))
+                    {
+                        <p style="text-align:center;color:#ff6b8a;margin-top:12px">@errorHora</p>
+                    }
+                </div>
+            }
+
+            @if (procesandoPago)
+            {
+                <div class="procesando-overlay">
+                    <div class="procesando-card">
+                        <div class="spinner-lg"></div>
+                        <h3>Procesando pago...</h3>
+                        <p>@mensajeProceso</p>
+                    </div>
+                </div>
+            }
+
+            @if (agendando)
+            {
+                <div class="procesando-overlay">
+                    <div class="procesando-card">
+                        <div class="spinner-lg"></div>
+                        <h3>Agendando cita...</h3>
+                        <p>Por favor espera</p>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "concepto")]
+    public string? Concepto { get; set; }
+
+    private int paso = 1;
+    private string error = "";
+    private bool procesandoPago = false;
+    private bool pasoFinalizado = false;
+    private string mensajeProceso = "";
+
+    private List<EspecialidadVM> especialidades = new();
+    private int idEspecialidadSel;
+    private string especialidadSeleccionada = "";
+    private int precioBase;
+    private int iva;
+    private int montoTotal;
+
+    private List<MedicoVM> medicos = new();
+    private int idEspecialistaSel;
+    private string medicoSeleccionado = "";
+    private string registroMedicoSel = "";
+
+    private int idPagoActual;
+    private string referencia = "";
+
+    private string metodoActivo = "";
+    private string formBanco = "";
+    private string formTipoCuenta = "";
+    private string formTipoDoc = "CC";
+    private string formNumDoc = "";
+    private string formCelular = "";
+    private string formEmailNequi = "";
+    private string formNumCuenta = "";
+    private string formEmailBancolombia = "";
+
+    private DateTime? fechaDate;
+    private string horaCalculada = "";
+    private string despuesDe = "";
+    private string fechaCompletaCita = "";
+    private bool cargandoHorarios = false;
+    private bool agendando = false;
+    private string fechaCitaFormateada = "";
+    private string errorHora = "";
+
+    private string fechaMinima => DateTime.Today.ToString("yyyy-MM-dd");
+    private string fechaInput => fechaDate?.ToString("yyyy-MM-dd") ?? "";
+
+    private char LetraAvatar => Session.Nombre.Length > 0 ? Session.Nombre[0] : '?';
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.EstaAutenticado)
+        {
+            Navigation.NavigateTo("/Login");
+            return;
+        }
+        await ObtenerIdPaciente();
+        await CargarEspecialidades();
+    }
+
+    private async Task ObtenerIdPaciente()
+    {
+        try
+        {
+            if (Session.IdPaciente <= 0)
+            {
+                var response = await Http.GetFromJsonAsync<PacienteResponse>($"api/citas/paciente/usuario/{Session.IdUsuario}");
+                if (response != null && response.ok)
+                    Session.IdPaciente = response.id_paciente;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Error obteniendo datos del paciente: {ex.Message}";
+        }
+    }
+
+    private async Task CargarEspecialidades()
+    {
+        try
+        {
+            var response = await Http.GetFromJsonAsync<EspResponse>("api/citas/especialidades");
+            if (response != null && response.ok)
+                especialidades = response.data;
+        }
+        catch (Exception ex)
+        {
+            error = $"Error cargando especialidades: {ex.Message}";
+        }
+    }
+
+    private void SeleccionarEspecialidad(EspecialidadVM esp)
+    {
+        idEspecialidadSel = esp.id_especialidad;
+        especialidadSeleccionada = esp.nombre;
+        precioBase = esp.precio;
+        iva = (int)(precioBase * 0.19m);
+        montoTotal = precioBase + iva;
+        referencia = $"SN-{Session.IdPaciente}-{DateTime.Now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+    }
+
+    private bool navegando = false;
+
+    private async Task AvanzarPaso()
+    {
+        if (navegando) return;
+        navegando = true;
+        try
+        {
+            if (paso == 1 && idEspecialidadSel > 0)
+            {
+                await CargarMedicos();
+                if (!string.IsNullOrEmpty(error)) return;
+                paso = 2;
+            }
+            else if (paso == 2 && idEspecialistaSel > 0)
+            {
+                paso = 3;
+            }
+            else if (paso == 3)
+            {
+                paso = 4;
+            }
+        }
+        finally { navegando = false; }
+    }
+
+    private void RetrocederPaso()
+    {
+        if (paso > 1) paso--;
+    }
+
+    private async Task CargarMedicos()
+    {
+        try
+        {
+            var response = await Http.GetFromJsonAsync<MedResponse>($"api/citas/especialistas/{idEspecialidadSel}");
+            if (response != null && response.ok)
+                medicos = response.data;
+        }
+        catch (Exception ex)
+        {
+            error = $"Error cargando médicos: {ex.Message}";
+        }
+    }
+
+    private void SeleccionarMedico(MedicoVM med)
+    {
+        idEspecialistaSel = med.id_especialista;
+        medicoSeleccionado = $"{med.nombre} {med.apellido}";
+        registroMedicoSel = med.registro_medico;
+    }
+
+    private void SeleccionarPSE() => metodoActivo = "pse";
+    private void SeleccionarNequi() => metodoActivo = "nequi";
+    private void SeleccionarBancolombia() => metodoActivo = "bancolombia";
+
+    private async Task ProcesarPago()
+    {
+        if (Session.IdPaciente <= 0) return;
+
+        procesandoPago = true;
+        mensajeProceso = "Creando orden de pago...";
+
+        try
+        {
+            var payload = new
+            {
+                id_paciente = Session.IdPaciente,
+                concepto = "cita_particular",
+                customer_email = Session.Email,
+                id_especialidad = idEspecialidadSel
+            };
+
+            var response = await Http.PostAsJsonAsync("api/pagos/crear", payload);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<CrearPagoResponse>();
+                if (result != null && result.ok)
+                {
+                    idPagoActual = result.data.id_pago;
+                    referencia = result.data.reference;
+                    mensajeProceso = "Procesando pago...";
+                    await Task.Delay(1500);
+
+                    mensajeProceso = "Aprobando transacción...";
+                    var aprobResponse = await Http.PostAsync($"api/pagos/simular-aprobacion/{idPagoActual}", null);
+                    if (!aprobResponse.IsSuccessStatusCode)
+                    {
+                        error = "Error al procesar el pago. Intenta nuevamente.";
+                        return;
+                    }
+                    await Task.Delay(1000);
+
+                    paso = 5;
+                }
+                else
+                {
+                    error = "Error al crear el pago.";
+                }
+            }
+            else
+            {
+                var errBody = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                error = errBody?.mensaje ?? "Error del servidor.";
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            procesandoPago = false;
+        }
+    }
+
+    private async Task CalcularHorario()
+    {
+        if (string.IsNullOrEmpty(fechaInput) || idEspecialistaSel <= 0) return;
+
+        cargandoHorarios = true;
+        errorHora = "";
+        horaCalculada = "";
+        despuesDe = "";
+
+        try
+        {
+            var response = await Http.GetFromJsonAsync<CalcularHorarioResponse>($"api/pagos/calcular-horario/{idEspecialistaSel}/{fechaInput}");
+            if (response != null && response.ok)
+            {
+                horaCalculada = response.data.hora;
+                fechaCompletaCita = response.data.fecha_completa;
+                despuesDe = response.data.despues_de;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorHora = $"Error calculando horario: {ex.Message}";
+        }
+        finally
+        {
+            cargandoHorarios = false;
+        }
+    }
+
+    private async Task ConfirmarAgendamiento()
+    {
+        if (idPagoActual <= 0 || string.IsNullOrEmpty(fechaCompletaCita)) return;
+
+        agendando = true;
+        errorHora = "";
+
+        try
+        {
+            var payload = new
+            {
+                id_pago = idPagoActual,
+                id_especialista = idEspecialistaSel,
+                fecha = fechaCompletaCita
+            };
+
+            var response = await Http.PostAsJsonAsync("api/pagos/agendar-cita", payload);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<AgendarResponse>();
+                if (result != null && result.ok)
+                {
+                    Navigation.NavigateTo("/Principal_paciente");
+                }
+                else
+                {
+                    errorHora = "Error al agendar la cita.";
+                }
+            }
+            else
+            {
+                var errBody = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+                errorHora = errBody?.mensaje ?? "Error al agendar la cita.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorHora = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            agendando = false;
+        }
+    }
+
+    private void Volver()
+    {
+        Navigation.NavigateTo("/Pagos");
+    }
+
+    private void VolverInicio()
+    {
+        Navigation.NavigateTo("/Principal_paciente");
+    }
+
+    private class EspecialidadVM
+    {
+        public int id_especialidad { get; set; }
+        public string nombre { get; set; } = "";
+        public int precio { get; set; }
+    }
+
+    private class MedicoVM
+    {
+        public int id_especialista { get; set; }
+        public string nombre { get; set; } = "";
+        public string apellido { get; set; } = "";
+        public string registro_medico { get; set; } = "";
+    }
+
+    private class EspResponse { public bool ok { get; set; } public List<EspecialidadVM> data { get; set; } = new(); }
+    private class MedResponse { public bool ok { get; set; } public List<MedicoVM> data { get; set; } = new(); }
+    private class PacienteResponse { public bool ok { get; set; } public int id_paciente { get; set; } }
+    private class CrearPagoResponse { public bool ok { get; set; } public CrearPagoData data { get; set; } = new(); }
+    private class CrearPagoData { public int id_pago { get; set; } public string? wompi_url { get; set; } public string reference { get; set; } = ""; public int monto_cents { get; set; } }
+    private class CalcularHorarioResponse { public bool ok { get; set; } public CalcularHorarioData data { get; set; } = new(); }
+    private class CalcularHorarioData { public string hora { get; set; } = ""; public string fecha_completa { get; set; } = ""; public string despues_de { get; set; } = ""; public bool es_extra { get; set; } }
+    private class AgendarResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; public AgendarData data { get; set; } = new(); }
+    private class AgendarData { public int id_cita { get; set; } public string fecha { get; set; } = ""; }
+    private class ErrorResponse { public bool ok { get; set; } public string mensaje { get; set; } = ""; }
+}

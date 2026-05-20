@@ -1,0 +1,71 @@
+@page "/Consulta_finalizada/{idCita:int}"
+
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+<div class="final-container">
+
+    <div class="final-card">
+
+        <div class="icon-box">
+            ✔
+        </div>
+
+        <h1>Consulta Finalizada</h1>
+
+        <p class="subtitle">
+            La historia clínica fue guardada correctamente.
+        </p>
+
+        <div class="buttons-container">
+
+            <button class="btn-primary" @onclick="ImprimirHistoria">
+                🖨 Imprimir Historia Clínica
+            </button>
+
+            <button class="btn-secondary" @onclick="VolverInicio">
+                ← Volver al Inicio
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+
+    [Parameter]
+    public int idCita { get; set; }
+
+    private async Task ImprimirHistoria()
+    {
+        try
+        {
+            var http = Http;
+            var response = await http.GetAsync($"api/citas/historia/pdf/{idCita}");
+            if (response.IsSuccessStatusCode)
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var base64 = Convert.ToBase64String(bytes);
+
+                await JS.InvokeVoidAsync(
+                    "downloadPdf",
+                    $"historia_clinica_{idCita}.pdf",
+                    base64
+                );
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error imprimiendo: {ex.Message}");
+        }
+    }
+
+    private void VolverInicio()
+    {
+        Navigation.NavigateTo("/Principal_especialista");
+    }
+}
