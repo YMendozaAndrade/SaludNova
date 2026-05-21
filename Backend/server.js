@@ -12,12 +12,12 @@ app.use(cors({
 
 app.use(express.json());
 
-const usuarioRoutes = require('./routes/usuarios.routes');
-const citasRoutes = require('./routes/citas.routes');
-const pagosRoutes = require('./routes/pagos.routes');
-const adminRoutes = require('./routes/admin.routes');
-const authRoutes = require('./routes/auth.routes');
-const notificacionesRoutes = require('./routes/notificaciones.routes');
+const usuarioRoutes = require('./Routes/usuarios.routes');
+const citasRoutes = require('./Routes/citas.routes');
+const pagosRoutes = require('./Routes/pagos.routes');
+const adminRoutes = require('./Routes/admin.routes');
+const authRoutes = require('./Routes/auth.routes');
+const notificacionesRoutes = require('./Routes/notificaciones.routes');
 
 app.use('/api/usuarios', usuarioRoutes);
 app.use('/api/citas', citasRoutes);
